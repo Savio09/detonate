@@ -251,7 +251,90 @@ try {
     `tablet 768px overflowX=${tabletOverflow}`,
   );
 
-  // 8. Console / runtime errors
+  // 8. Snapshot modal readability & cleanliness audit (when a snapshot exists in History)
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForTimeout(200);
+  const historyBtn = page.getByRole("button", { name: /History/i });
+  if (await historyBtn.count()) {
+    await historyBtn.click();
+    await page.waitForTimeout(700);
+    const snapshotRow = page.locator("li", { hasText: "Snapshot" }).first();
+    if (await snapshotRow.count()) {
+      await snapshotRow.getByRole("button", { name: "Inspect" }).click();
+      await page.waitForTimeout(600);
+      await page.screenshot({
+        path: path.join(outDir, "snapshot-thumb.png"),
+        fullPage: false,
+      });
+
+      const redundantExpandTextCount = await page.evaluate(() => {
+        const aside = document.querySelector("aside");
+        if (!aside) return 0;
+        return Array.from(aside.querySelectorAll("button")).filter(
+          (b) => b.textContent?.trim() === "Expand",
+        ).length;
+      });
+      record(
+        "snapshot-no-redundant-expand-text",
+        redundantExpandTextCount === 0,
+        redundantExpandTextCount === 0
+          ? "Icon-only expand button with title tooltip"
+          : `Found ${redundantExpandTextCount} redundant visible "Expand" text button(s)`,
+      );
+
+      const expandBtn = page.locator('button[title="Expand snapshot"]');
+      if (await expandBtn.count()) {
+        await expandBtn.click();
+        await page.waitForTimeout(350);
+        await page.screenshot({
+          path: path.join(outDir, "snapshot-modal.png"),
+          fullPage: false,
+        });
+
+        const modalMetrics = await page.evaluate(() => {
+          const dlg = document.querySelector('[role="dialog"][aria-modal="true"]');
+          const img = dlg?.querySelector("img");
+          if (!dlg || !img) return null;
+          const dr = dlg.getBoundingClientRect();
+          const ir = img.getBoundingClientRect();
+          return {
+            dialogWidth: Math.round(dr.width),
+            naturalWidth: img.naturalWidth,
+            naturalHeight: img.naturalHeight,
+            renderedWidth: Math.round(ir.width),
+            renderedHeight: Math.round(ir.height),
+          };
+        });
+
+        const minReadableWidth = modalMetrics
+          ? Math.min(modalMetrics.naturalWidth * 0.5, modalMetrics.dialogWidth * 0.7)
+          : 500;
+        const readable = Boolean(
+          modalMetrics && modalMetrics.renderedWidth >= minReadableWidth,
+        );
+        record(
+          "snapshot-modal-readable-width",
+          readable,
+          modalMetrics
+            ? `renderedWidth=${modalMetrics.renderedWidth}px (min ${Math.round(minReadableWidth)}px for ${modalMetrics.naturalWidth}x${modalMetrics.naturalHeight} image inside ${modalMetrics.dialogWidth}px modal)`
+            : "Snapshot modal or image missing",
+        );
+
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(150);
+        const modalAfterEsc = await page
+          .locator('[role="dialog"][aria-modal="true"]')
+          .count();
+        record(
+          "snapshot-modal-escape-closes",
+          modalAfterEsc === 0,
+          `modal count after Escape=${modalAfterEsc}`,
+        );
+      }
+    }
+  }
+
+  // 9. Console / runtime errors
   record(
     "zero-runtime-errors",
     consoleErrors.length === 0 && pageErrors.length === 0,

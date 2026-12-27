@@ -226,19 +226,9 @@ export function InspectorPanel({
             {/* Stored Cloud Screenshot with Expand Modal */}
             {scan.screenshotUrl && (
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                    Cloud Sandbox Snapshot
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setIsSnapshotExpanded(true)}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-600 hover:text-zinc-950 transition-colors"
-                  >
-                    <Maximize2 className="h-3 w-3" />
-                    Expand
-                  </button>
-                </div>
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                  Cloud Sandbox Snapshot
+                </p>
                 <div className="group relative overflow-hidden rounded border border-zinc-200 bg-zinc-950">
                   <button
                     type="button"
@@ -255,7 +245,7 @@ export function InspectorPanel({
                   <button
                     type="button"
                     onClick={() => setIsSnapshotExpanded(true)}
-                    aria-label="Expand cloud sandbox snapshot"
+                    aria-label="Expand snapshot"
                     title="Expand snapshot"
                     className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-md bg-zinc-950/80 text-white shadow-sm backdrop-blur-sm hover:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-white/80 transition-colors"
                   >
@@ -277,7 +267,7 @@ export function InspectorPanel({
                   onClick={(e) => e.stopPropagation()}
                   className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-zinc-700/70 bg-zinc-950 shadow-2xl animate-in zoom-in-95 duration-150"
                 >
-                  <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-2.5 text-xs text-zinc-200">
+                  <div className="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-800 px-4 py-2.5 text-xs text-zinc-200">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="font-medium text-zinc-100">
                         Cloud Sandbox Snapshot
@@ -298,11 +288,11 @@ export function InspectorPanel({
                       <X className="h-4 w-4" />
                     </button>
                   </div>
-                  <div className="flex-1 overflow-auto bg-zinc-950 p-2 sm:p-3">
+                  <div className="flex-1 overflow-y-auto bg-zinc-900 p-3 sm:p-4">
                     <img
                       src={scan.screenshotUrl}
                       alt={`Full cloud sandbox snapshot of ${finalHost}`}
-                      className="mx-auto max-h-[calc(90vh-64px)] w-auto max-w-full rounded object-contain"
+                      className="mx-auto block w-full h-auto rounded border border-zinc-800 bg-white"
                     />
                   </div>
                 </div>
