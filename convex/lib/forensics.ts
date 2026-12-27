@@ -483,12 +483,16 @@ export function scoreForensics(input: ForensicsInput): ForensicsResult {
   const clampedScore = Math.min(100, Math.max(0, riskScore));
   const verdict: RiskVerdict = clampedScore >= 25 ? "suspicious" : "safe";
 
+  const nonInfoSignalCount = signals.filter((s) => s.severity !== "info").length;
+
   const fallbackSummary =
     verdict === "suspicious"
       ? brandImpersonated
         ? `Caution: this link resolves to ${input.finalHost}, which looks like a ${brandImpersonated} lookalike rather than the official site.`
-        : `Caution: this link resolves to ${input.finalHost} and triggered ${signals.filter((s) => s.severity !== "info").length} risk signal(s).`
-      : `Looks safe: resolves directly to ${input.finalHost} over HTTPS with no suspicious signals detected.`;
+        : `Caution: this link resolves to ${input.finalHost} and triggered ${nonInfoSignalCount} risk signal${nonInfoSignalCount === 1 ? "" : "s"}.`
+      : hopCount > 0 || nonInfoSignalCount > 0
+        ? `Looks safe: resolves to ${input.finalHost} over HTTPS after ${hopCount} redirect hop${hopCount === 1 ? "" : "s"}, with low overall risk.`
+        : `Looks safe: resolves directly to ${input.finalHost} over HTTPS with no risk signals detected.`;
 
   const fallbackNextSteps =
     verdict === "suspicious"

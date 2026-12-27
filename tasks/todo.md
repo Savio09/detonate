@@ -85,7 +85,7 @@
 
 **Verification:**
 - [x] `node --test tests/forensics.test.ts && ./node_modules/.bin/tsc -b && ./node_modules/.bin/tsc --noEmit -p convex/tsconfig.json && ./node_modules/.bin/vite build` passes
-- [ ] Manual check of hover positioning and custom link addition in browser
+- [x] Shift-left browser UI audit passes: `node scripts/ui-audit.mjs` (13/13 checks green across 1440px, 768px, and 390px + visual screenshot review)
 
 **Dependencies:** Task 3
 

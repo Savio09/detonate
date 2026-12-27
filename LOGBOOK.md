@@ -26,3 +26,8 @@ A running record of key technical trade-offs and why we made them while building
 - **Where:** Web app (`src/`) + upcoming Manifest V3 extension (`/extension`)
 - **Decision:** Build the interactive Hover Playground in the web app so anyone can test Detonate immediately at the public URL, and ship a companion Chrome Extension for real browsing across external websites (including Gmail).
 - **Trade-offs:** Browser same-origin security policy forbids any standalone webpage from reading hovered links on other tabs/domains. A lightweight Shadow DOM extension backed by Convex HTTP Actions solves cross-site hovering cleanly without duplicating backend logic.
+
+## 5. Shift-Left Browser UI Audit (`scripts/ui-audit.mjs` / `npm run verify:ui`)
+- **Where:** `scripts/ui-audit.mjs`, `package.json`
+- **What went wrong in Slice 4:** Compile-only verification (`tsc -b` + `vite build`) missed 6 real UI defects: horizontal overflow on `390px` mobile (`scrollWidth=463`), floating popover blowing off-screen after viewport resize, popover colliding with `<h1>`, leaked dev-plan strings (`Stage 1`, `Slice 5`), generic AI-slop 3-card hero layout, and contradictory summary copy (`"resolves directly"` alongside `"2 redirect hops"`).
+- **Decision:** Added an automated Playwright Chromium UI audit (`npm run verify:ui`) that boots Vite preview, asserts desktop/tablet/mobile overflow, header height, popover bounds + resize invariance, `Escape` dismissal, semantic copy consistency, anti-AI-slop layout checks, and zero runtime errors, and captures screenshots (`.ui-audit/`) for visual inspection before every UI commit.

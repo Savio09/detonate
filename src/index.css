@@ -6,8 +6,8 @@
   or use the "Copy code" button at https://ui.shadcn.com/themes */
 @layer base {
   :root {
-    --background: 40 20% 97%;
-    --foreground: 222 47% 11%;
+    --background: 60 6% 97%;
+    --foreground: 240 10% 6%;
 
     --card: 0 0% 100%;
     --card-foreground: 20 14.3% 4.1%;

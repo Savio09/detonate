@@ -144,3 +144,23 @@ test("detectPageTraps flags credential/card forms, urgency copy, and external fo
     externalFormAction: false,
   });
 });
+
+test("safe multi-hop same-host redirect summary never claims direct resolution", () => {
+  const result = scoreForensics({
+    originalHost: "httpbingo.org",
+    finalHost: "httpbingo.org",
+    redirectChain: [
+      "https://httpbingo.org/redirect/2",
+      "https://httpbingo.org/relative-redirect/1",
+      "https://httpbingo.org/get",
+    ],
+    isHttps: true,
+    hasPunycode: false,
+  });
+
+  assert.equal(result.verdict, "safe");
+  assert.equal(result.riskScore, 15);
+  assert.doesNotMatch(result.fallbackSummary, /resolves directly/i);
+  assert.doesNotMatch(result.fallbackSummary, /no suspicious signals/i);
+  assert.match(result.fallbackSummary, /2 redirect hops/i);
+});
