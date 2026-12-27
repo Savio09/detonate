@@ -132,14 +132,15 @@
 **Description:** Expose CORS-enabled HTTP endpoints in `convex/http.ts`, build the Manifest V3 Shadow DOM Chrome Extension in `/extension` (works on any webpage including `mail.google.com`), add the Extension Guide tab in the UI, and create `hackathon.md` from verified local repo evidence.
 
 **Acceptance criteria:**
-- [ ] `convex/http.ts` handles `/api/resolve`, `/api/scan`, `/api/sandbox/start`, and `/api/sandbox/close` with CORS preflight
-- [ ] `/extension` loads as a valid Manifest V3 extension using Shadow DOM for isolated hover overlays
-- [ ] `hackathon.md` matches Build Break format with verified partner evidence (`convex, anchorbrowser`) and passes redaction scan (not auto-committed)
+- [x] `convex/http.ts` handles `/api/resolve`, `/api/scan`, `/api/sandbox/start`, and `/api/sandbox/close` with CORS preflight
+- [x] `/extension` loads as a valid Manifest V3 extension using Shadow DOM + background service worker for isolated hover overlays
+- [x] `hackathon.md` matches Build Break format with verified partner evidence (`convex, anchorbrowser`) and passes redaction scan (left uncommitted)
 
 **Verification:**
-- [ ] `npm run typecheck && npm run build` passes
-- [ ] Extension manifest JSON and JS syntax verified
-- [ ] `hackathon.md` reviewed for redaction and accuracy
+- [x] `node --test tests/forensics.test.ts && ./node_modules/.bin/tsc -b && ./node_modules/.bin/tsc --noEmit -p convex/tsconfig.json && ./node_modules/.bin/vite build` passes
+- [x] Extension manifest JSON and JS syntax verified (`node --check`)
+- [x] Shift-left browser UI audit passes (`node scripts/ui-audit.mjs`, 17/17 checks green)
+- [x] `hackathon.md` reviewed for redaction and accuracy
 
 **Dependencies:** Task 5
 

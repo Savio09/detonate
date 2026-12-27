@@ -41,3 +41,8 @@ A running record of key technical trade-offs and why we made them while building
 - **Where:** `scripts/ui-audit.mjs`, `src/components/InspectorPanel.tsx`
 - **What went wrong:** When adding the snapshot lightbox modal, the existing 13 UI audit checks passed without ever clicking the new Expand button—missing that tall full-page screenshots (`1265 × 18771`) constrained by `max-h` + `object-contain` collapsed to an unreadable `50px`-wide sliver, and missing a redundant `"Expand"` text button above the icon.
 - **Decision:** Render expanded snapshots at full readable width (`w-full h-auto`) inside a vertically scrollable modal body, keep only the icon-only Expand button with a native `title` tooltip, and assert rendered modal image width and single-control cleanliness inside `scripts/ui-audit.mjs`.
+
+## 8. MV3 Background Service Worker + Shadow DOM for the Chrome Extension
+- **Where:** `extension/background.js`, `extension/content.js`, `convex/http.ts`
+- **Decision:** Route all extension API calls and snapshot image fetches through the Manifest V3 service worker (`background.js`), isolate the hover popover inside a Shadow DOM root, and include a Popout Sandbox link alongside the inline iframe.
+- **Trade-offs:** Sites with strict Content Security Policies (Gmail, GitHub, X) block direct content-script `fetch` (`connect-src`), external images (`img-src`), or third-party `iframe` (`frame-src`). Proxying fetches in the service worker and providing a one-click Popout fallback keeps Detonate reliable across strict websites without weakening host security.

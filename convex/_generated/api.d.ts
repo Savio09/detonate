@@ -9,6 +9,7 @@
  */
 
 import type * as detonateActions from "../detonateActions.js";
+import type * as http from "../http.js";
 import type * as lib_forensics from "../lib/forensics.js";
 import type * as messages from "../messages.js";
 import type * as scans from "../scans.js";
@@ -21,6 +22,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   detonateActions: typeof detonateActions;
+  http: typeof http;
   "lib/forensics": typeof lib_forensics;
   messages: typeof messages;
   scans: typeof scans;

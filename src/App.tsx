@@ -6,6 +6,7 @@ import {
   Globe,
   Inbox,
   Plus,
+  Puzzle,
   Shield,
 } from "lucide-react";
 import { api } from "../convex/_generated/api";
@@ -21,11 +22,12 @@ import {
 } from "./components/HoverDetonateOverlay";
 import { InspectorPanel } from "./components/InspectorPanel";
 import { LiveFeedPanel } from "./components/LiveFeedPanel";
+import { ExtensionGuidePanel } from "./components/ExtensionGuidePanel";
 
 const HOVER_DWELL_MS = 220;
 const CLOSE_GRACE_MS = 180;
 
-type WorkspaceTab = "inbox" | "feed" | "custom" | "history";
+type WorkspaceTab = "inbox" | "feed" | "custom" | "history" | "extension";
 
 export default function App() {
   const requestResolve = useMutation(api.scans.requestResolve);
@@ -349,6 +351,18 @@ export default function App() {
                     <Clock className="h-3.5 w-3.5" />
                     History
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("extension")}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition-colors ${
+                      activeTab === "extension"
+                        ? "bg-white text-zinc-950 border border-zinc-200 shadow-sm"
+                        : "text-zinc-600 hover:text-zinc-950"
+                    }`}
+                  >
+                    <Puzzle className="h-3.5 w-3.5" />
+                    Extension
+                  </button>
                 </nav>
               </div>
 
@@ -359,7 +373,9 @@ export default function App() {
                     ? "web.example/links"
                     : activeTab === "history"
                       ? "detonate/live-feed"
-                      : "detonate/custom"}
+                      : activeTab === "extension"
+                        ? "chrome://extensions"
+                        : "detonate/custom"}
               </span>
             </div>
 
@@ -552,6 +568,9 @@ export default function App() {
                 }}
               />
             )}
+
+            {/* Tab 5: Chrome Extension Setup */}
+            {activeTab === "extension" && <ExtensionGuidePanel />}
 
             {/* Simulated Browser Bottom-Left URL Status Bar */}
             <div className="pointer-events-none absolute bottom-0 left-0 right-0 flex items-center justify-between border-t border-zinc-100 bg-zinc-50/90 px-3 py-1.5 text-[11px] text-zinc-400">

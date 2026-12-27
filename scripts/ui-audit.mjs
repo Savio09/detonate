@@ -334,7 +334,27 @@ try {
     }
   }
 
-  // 9. Console / runtime errors
+  // 9. Extension tab renders cleanly
+  const extBtn = page.getByRole("button", { name: /Extension/i });
+  if (await extBtn.count()) {
+    await extBtn.click();
+    await page.waitForTimeout(250);
+    await page.screenshot({
+      path: path.join(outDir, "extension-tab.png"),
+      fullPage: false,
+    });
+    const extCheck = await page.evaluate(() => ({
+      hasLoadUnpacked: /Load unpacked/i.test(document.body.innerText),
+      overflowX: document.documentElement.scrollWidth > window.innerWidth,
+    }));
+    record(
+      "extension-tab-renders",
+      extCheck.hasLoadUnpacked && !extCheck.overflowX,
+      `hasLoadUnpacked=${extCheck.hasLoadUnpacked}, overflowX=${extCheck.overflowX}`,
+    );
+  }
+
+  // 10. Console / runtime errors
   record(
     "zero-runtime-errors",
     consoleErrors.length === 0 && pageErrors.length === 0,

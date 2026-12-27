@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Detonate Settings</title>
+    <style>
+      body {
+        width: 300px;
+        margin: 0;
+        padding: 14px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        color: #18181b;
+        background: #ffffff;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      p {
+        margin: 0 0 12px;
+        font-size: 11px;
+        color: #52525b;
+      }
+      label.field {
+        display: block;
+        font-size: 11px;
+        font-weight: 600;
+        margin-bottom: 4px;
+      }
+      input[type="url"] {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 7px 8px;
+        border: 1px solid #d4d4d8;
+        border-radius: 6px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11px;
+        margin-bottom: 10px;
+      }
+      .toggle {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        margin-bottom: 8px;
+        cursor: pointer;
+      }
+      button {
+        width: 100%;
+        margin-top: 6px;
+        padding: 8px;
+        border: 0;
+        border-radius: 6px;
+        background: #09090b;
+        color: #ffffff;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #27272a;
+      }
+      #status {
+        margin-top: 8px;
+        font-size: 11px;
+        color: #047857;
+        min-height: 15px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Detonate</h1>
+    <p>Hover any link on the web to trace its true host or open it in an isolated cloud sandbox.</p>
+
+    <label class="field" for="site-url">Convex Site URL</label>
+    <input
+      id="site-url"
+      type="url"
+      placeholder="https://your-deployment.convex.site"
+    />
+
+    <label class="toggle">
+      <input id="enabled" type="checkbox" checked />
+      <span>Enable hover link X-Ray</span>
+    </label>
+
+    <label class="toggle">
+      <input id="modifier-only" type="checkbox" />
+      <span>Require holding Option / Alt while hovering</span>
+    </label>
+
+    <button id="save-btn" type="button">Save settings</button>
+    <div id="status" role="status"></div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

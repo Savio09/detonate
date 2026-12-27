@@ -43,11 +43,11 @@ Delivered across two surfaces backed by one Convex backend:
 - [x] Hover X-Ray, Remote Sandbox (`live_view_url` + stored screenshot), and Live Feed build and work cleanly
 
 ### Phase 4: Chrome Extension & Build Break Log
-- [ ] Task 6: Convex HTTP API (`convex/http.ts`), Manifest V3 Chrome Extension (`/extension`), and `hackathon.md`
+- [x] Task 6: Convex HTTP API (`convex/http.ts`), Manifest V3 Chrome Extension (`/extension`), and `hackathon.md`
 
 ### Checkpoint: Complete
-- [ ] All acceptance criteria met
-- [ ] Ready for deployment and Build Break submission review
+- [x] All acceptance criteria met
+- [x] Ready for deployment and Build Break submission review
 
 ## Risks and Mitigations
 | Risk | Impact | Mitigation |
