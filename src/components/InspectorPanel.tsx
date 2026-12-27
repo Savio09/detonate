@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import {
   AlertTriangle,
@@ -5,12 +6,14 @@ import {
   ExternalLink,
   Globe,
   Loader2,
+  Maximize2,
   Monitor,
   MousePointerClick,
   Power,
   RefreshCw,
   Server,
   ShieldCheck,
+  X,
 } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
@@ -42,6 +45,25 @@ export function InspectorPanel({
   onCloseSandbox,
 }: InspectorPanelProps) {
   const scan = useQuery(api.scans.getById, scanId ? { scanId } : "skip");
+  const [isSnapshotExpanded, setIsSnapshotExpanded] = useState(false);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    setIsSnapshotExpanded(false);
+  }, [scanId]);
+
+  useEffect(() => {
+    if (!isSnapshotExpanded) return;
+    closeButtonRef.current?.focus();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        setIsSnapshotExpanded(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [isSnapshotExpanded]);
 
   if (!url && !scanId) {
     return (
@@ -201,17 +223,89 @@ export function InspectorPanel({
               </div>
             )}
 
-            {/* Stored Cloud Screenshot */}
+            {/* Stored Cloud Screenshot with Expand Modal */}
             {scan.screenshotUrl && (
               <div className="space-y-1.5">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                  Cloud Sandbox Snapshot
-                </p>
-                <img
-                  src={scan.screenshotUrl}
-                  alt={`Cloud snapshot of ${finalHost}`}
-                  className="w-full rounded border border-zinc-200 object-cover object-top max-h-44"
-                />
+                <div className="flex items-center justify-between">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                    Cloud Sandbox Snapshot
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setIsSnapshotExpanded(true)}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-600 hover:text-zinc-950 transition-colors"
+                  >
+                    <Maximize2 className="h-3 w-3" />
+                    Expand
+                  </button>
+                </div>
+                <div className="group relative overflow-hidden rounded border border-zinc-200 bg-zinc-950">
+                  <button
+                    type="button"
+                    onClick={() => setIsSnapshotExpanded(true)}
+                    aria-label={`Expand cloud sandbox snapshot of ${finalHost}`}
+                    className="block w-full text-left focus:outline-none focus:ring-2 focus:ring-zinc-900"
+                  >
+                    <img
+                      src={scan.screenshotUrl}
+                      alt={`Cloud snapshot of ${finalHost}`}
+                      className="w-full object-cover object-top max-h-44 transition-transform duration-200 group-hover:scale-[1.02]"
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsSnapshotExpanded(true)}
+                    aria-label="Expand cloud sandbox snapshot"
+                    title="Expand snapshot"
+                    className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-md bg-zinc-950/80 text-white shadow-sm backdrop-blur-sm hover:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-white/80 transition-colors"
+                  >
+                    <Maximize2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {isSnapshotExpanded && scan.screenshotUrl && (
+              <div
+                onClick={() => setIsSnapshotExpanded(false)}
+                className="fixed inset-0 z-[70] flex items-center justify-center bg-zinc-950/75 p-4 sm:p-8 backdrop-blur-sm animate-in fade-in-0 duration-150"
+              >
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Expanded cloud sandbox snapshot"
+                  onClick={(e) => e.stopPropagation()}
+                  className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-zinc-700/70 bg-zinc-950 shadow-2xl animate-in zoom-in-95 duration-150"
+                >
+                  <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-2.5 text-xs text-zinc-200">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-medium text-zinc-100">
+                        Cloud Sandbox Snapshot
+                      </span>
+                      <span className="text-zinc-500">·</span>
+                      <span className="truncate font-mono text-zinc-400">
+                        {finalHost}
+                      </span>
+                    </div>
+                    <button
+                      ref={closeButtonRef}
+                      type="button"
+                      onClick={() => setIsSnapshotExpanded(false)}
+                      aria-label="Close expanded snapshot"
+                      title="Close (Esc)"
+                      className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white focus:outline-none focus:ring-2 focus:ring-white/60 transition-colors"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="flex-1 overflow-auto bg-zinc-950 p-2 sm:p-3">
+                    <img
+                      src={scan.screenshotUrl}
+                      alt={`Full cloud sandbox snapshot of ${finalHost}`}
+                      className="mx-auto max-h-[calc(90vh-64px)] w-auto max-w-full rounded object-contain"
+                    />
+                  </div>
+                </div>
               </div>
             )}
 
