@@ -1,0 +1,28 @@
+# Engineering Decision Logbook — Detonate
+
+A running record of key technical trade-offs and why we made them while building Detonate.
+
+---
+
+## 1. Capping server-side redirect walking at `MAX_REDIRECT_HOPS = 6`
+- **Where:** `convex/detonateActions.ts` (`resolveLink`)
+- **Decision:** Walk HTTP `3xx` and HTML `<meta http-equiv="refresh">` redirects manually up to **6 hops** (5s timeout per hop), and explicitly flag any chain that is still redirecting at hop 6 as truncated and `suspicious` (+25 risk score).
+- **Trade-offs & assumptions:**
+  - *Latency vs. completeness:* Chrome's default redirect limit is 20 hops. At 5s/hop, a malicious "tarpit" server could stall a hover-triggered Convex Node action for up to 100 seconds. Capping at 6 hops bounds worst-case redirect walking to ~30s while covering almost all legitimate web redirects (typically 1–3 hops, e.g., `http → https → www` or `shortener → tracker → destination`).
+  - *Avoiding silent truncation:* Without an explicit truncation check, an attacker could chain 7 redirects so our resolver stopped on an innocent-looking 6th hop. Setting `hitMaxHops` and flagging `"Redirect limit reached"` ensures truncated chains are always surfaced as `suspicious`.
+  - *No JavaScript execution in Stage 1:* Raw `fetch(..., { redirect: "manual" })` only inspects HTTP headers and the first 8KB of HTML (catching `<meta refresh>`). JavaScript redirects (`window.location`) and cookie-gated redirects are intentionally deferred to **Stage 2 (Anchor Browser remote cloud sandbox)** so Stage 1 stays fast and cheap.
+
+## 2. Two risk labels only (`safe` and `suspicious`)
+- **Where:** `convex/lib/forensics.ts`, `convex/schema.ts`
+- **Decision:** Use only two final risk labels (`safe` for score `< 25`, `suspicious` for score `>= 25`, plus `pending` while resolving) instead of a 3-tier `safe / suspicious / scam` model.
+- **Trade-offs:** Avoids overclaiming ("scam") on false positives and makes the compact hover popover immediately scannable at a glance.
+
+## 3. Deterministic forensics own the verdict; OpenAI only writes plain English
+- **Where:** `convex/lib/forensics.ts`, `convex/detonateActions.ts`
+- **Decision:** SSRF protection, redirect-host mismatch, brand-lookalike rules, RDAP domain age, punycode, HTTP-only, and page-trap checks compute `verdict` and `riskScore` deterministically. When `OPENAI_API_KEY` is configured, `gpt-4o-mini` turns those observed signals into a calm 1–2 sentence summary without ever being allowed to change the verdict.
+- **Trade-offs:** Hardcoded brand rules only cover the top ~16 most-impersonated brands, so we rely on brand-agnostic signals (cross-domain redirects, `< 30d` domain age, punycode, HTTP, rendered page traps) for unknown brands—and the system still works cleanly even without an OpenAI key.
+
+## 4. Pairing the live Web Playground with a Chrome Extension
+- **Where:** Web app (`src/`) + upcoming Manifest V3 extension (`/extension`)
+- **Decision:** Build the interactive Hover Playground in the web app so anyone can test Detonate immediately at the public URL, and ship a companion Chrome Extension for real browsing across external websites (including Gmail).
+- **Trade-offs:** Browser same-origin security policy forbids any standalone webpage from reading hovered links on other tabs/domains. A lightweight Shadow DOM extension backed by Convex HTTP Actions solves cross-site hovering cleanly without duplicating backend logic.

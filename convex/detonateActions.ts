@@ -222,6 +222,7 @@ export const resolveLink = internalAction({
     let hasPunycode = scan.hasPunycode;
     let httpStatus: number | undefined;
     let metaRefreshDetected = false;
+    let hitMaxHops = false;
     let pageTitle: string | undefined;
     let resolveError: string | undefined;
 
@@ -294,6 +295,9 @@ export const resolveLink = internalAction({
         }
         redirectChain.push(nextUrl);
         currentUrl = nextUrl;
+        if (hop === MAX_REDIRECT_HOPS - 1) {
+          hitMaxHops = true;
+        }
         continue;
       }
 
@@ -313,6 +317,9 @@ export const resolveLink = internalAction({
             finalHost = validated.originalHost;
             isHttps = validated.isHttps;
             hasPunycode = validated.hasPunycode;
+            if (hop === MAX_REDIRECT_HOPS - 1) {
+              hitMaxHops = true;
+            }
             continue;
           } catch (err) {
             resolveError =
@@ -342,6 +349,14 @@ export const resolveLink = internalAction({
     });
 
     const signals = [...scored.signals];
+    if (hitMaxHops && !resolveError) {
+      resolveError = `Redirect chain exceeded ${MAX_REDIRECT_HOPS} hops (truncated)`;
+      signals.push({
+        severity: "high",
+        label: "Redirect limit reached",
+        detail: `Stopped after ${MAX_REDIRECT_HOPS} redirects while the destination was still redirecting.`,
+      });
+    }
     if (metaRefreshDetected) {
       signals.push({
         severity: "medium",
@@ -359,7 +374,7 @@ export const resolveLink = internalAction({
 
     const finalScore = Math.min(
       100,
-      scored.riskScore + (metaRefreshDetected ? 15 : 0),
+      scored.riskScore + (metaRefreshDetected ? 15 : 0) + (hitMaxHops ? 25 : 0),
     );
     const finalVerdict: RiskVerdict = finalScore >= 25 ? "suspicious" : "safe";
 
