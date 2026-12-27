@@ -41,7 +41,9 @@
           return;
         }
         if (!response?.ok) {
-          reject(new Error(response?.error || "Request failed"));
+          const err = new Error(response?.error || "Request failed");
+          err.needsSetup = Boolean(response?.needsSetup);
+          reject(err);
           return;
         }
         resolve(response.data);
@@ -151,13 +153,27 @@
   let dwellTimer = null;
   let closeTimer = null;
   let pollTimer = null;
+  let pendingAnchor = null;
   let activeAnchor = null;
   let activeScanId = null;
   let activeScan = null;
   let activeError = null;
+  let activeNeedsSetup = false;
   let sandboxExpanded = false;
   let cachedImageDataUrl = null;
   let activeRect = null;
+
+  function findInspectableAnchor(target) {
+    if (!target || typeof target.closest !== "function") return null;
+    if (host.contains(target)) return null;
+    const anchor = target.closest("a[href]");
+    if (!anchor) return null;
+    const rawHref = (anchor.getAttribute("href") || "").trim();
+    if (!rawHref || rawHref.startsWith("#")) return null;
+    const resolved = anchor.href || "";
+    if (!/^https?:\/\//i.test(resolved)) return null;
+    return anchor;
+  }
 
   function clearTimers() {
     if (dwellTimer) clearTimeout(dwellTimer);
@@ -178,10 +194,12 @@
       sendBg({ type: "DETONATE_SANDBOX_CLOSE", scanId: activeScanId }).catch(() => {});
     }
     sandboxExpanded = false;
+    pendingAnchor = null;
     activeAnchor = null;
     activeScanId = null;
     activeScan = null;
     activeError = null;
+    activeNeedsSetup = false;
     cachedImageDataUrl = null;
     card.style.display = "none";
   }
@@ -241,17 +259,20 @@
     const changed = Boolean(scan?.finalHost && scan.finalHost !== origHost);
     const verdict = scan?.verdict || "pending";
 
-    const badgeClass =
-      activeError || verdict === "suspicious"
+    const badgeClass = activeNeedsSetup
+      ? ""
+      : activeError || verdict === "suspicious"
         ? "suspicious"
         : verdict === "safe"
           ? "safe"
           : "";
     const badgeLabel = resolving
       ? "Tracing..."
-      : activeError || verdict === "suspicious"
-        ? "Suspicious"
-        : "Safe";
+      : activeNeedsSetup
+        ? "Setup needed"
+        : activeError || verdict === "suspicious"
+          ? "Suspicious"
+          : "Safe";
 
     let sandboxHtml = "";
     if (sandboxExpanded && scan) {
@@ -405,11 +426,13 @@
   }
 
   async function inspectAnchor(anchor) {
+    pendingAnchor = null;
     activeAnchor = anchor;
     activeRect = anchor.getBoundingClientRect();
     activeScanId = null;
     activeScan = null;
     activeError = null;
+    activeNeedsSetup = false;
     sandboxExpanded = false;
     cachedImageDataUrl = null;
     render();
@@ -427,6 +450,7 @@
       }
     } catch (err) {
       if (activeAnchor !== anchor) return;
+      activeNeedsSetup = Boolean(err?.needsSetup);
       activeError = err instanceof Error ? err.message : "Detonate lookup failed.";
       render();
     }
@@ -437,10 +461,18 @@
     (event) => {
       if (!settings.enabled) return;
       if (settings.modifierOnly && !event.altKey) return;
-      const anchor = event.target?.closest?.('a[href^="http://"], a[href^="https://"]');
-      if (!anchor || anchor === activeAnchor) return;
+      const anchor = findInspectableAnchor(event.target);
+      if (!anchor) return;
+      if (anchor === activeAnchor || anchor === pendingAnchor) {
+        if (closeTimer) {
+          clearTimeout(closeTimer);
+          closeTimer = null;
+        }
+        return;
+      }
 
       clearTimers();
+      pendingAnchor = anchor;
       const delay = settings.modifierOnly ? 0 : DWELL_MS;
       dwellTimer = setTimeout(() => {
         inspectAnchor(anchor);
@@ -452,8 +484,14 @@
   document.addEventListener(
     "mouseout",
     (event) => {
-      const anchor = event.target?.closest?.('a[href^="http://"], a[href^="https://"]');
+      const anchor = findInspectableAnchor(event.target);
       if (!anchor) return;
+      if (event.relatedTarget && anchor.contains(event.relatedTarget)) {
+        return;
+      }
+      if (pendingAnchor === anchor) {
+        pendingAnchor = null;
+      }
       if (dwellTimer) {
         clearTimeout(dwellTimer);
         dwellTimer = null;

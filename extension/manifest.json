@@ -4,7 +4,11 @@
   "version": "0.1.0",
   "description": "Hover any link on the web to reveal its true resolved host or open it inside an isolated Anchor Browser cloud computer.",
   "permissions": ["storage"],
-  "host_permissions": ["https://*.convex.site/*", "http://127.0.0.1:3211/*"],
+  "host_permissions": [
+    "https://*.convex.site/*",
+    "http://127.0.0.1:3211/*",
+    "http://localhost:3211/*"
+  ],
   "background": {
     "service_worker": "background.js"
   },

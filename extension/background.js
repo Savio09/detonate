@@ -4,10 +4,19 @@ const DEFAULT_SETTINGS = {
   modifierOnly: false,
 };
 
+function normalizeSiteUrl(raw) {
+  const trimmed = (raw || "").trim().replace(/\/+$/, "");
+  if (!trimmed) return "";
+  if (/^http:\/\/(127\.0\.0\.1|localhost):3210$/i.test(trimmed)) {
+    return trimmed.replace(":3210", ":3211");
+  }
+  return trimmed.replace(/\.convex\.cloud$/i, ".convex.site");
+}
+
 async function getSettings() {
   const stored = await chrome.storage.sync.get(DEFAULT_SETTINGS);
   return {
-    convexSiteUrl: (stored.convexSiteUrl || "").trim().replace(/\/+$/, ""),
+    convexSiteUrl: normalizeSiteUrl(stored.convexSiteUrl),
     enabled: stored.enabled !== false,
     modifierOnly: Boolean(stored.modifierOnly),
   };
@@ -16,9 +25,11 @@ async function getSettings() {
 async function callConvex(path, options = {}) {
   const { convexSiteUrl } = await getSettings();
   if (!convexSiteUrl) {
-    throw new Error(
-      "Set your Convex Site URL (https://<deployment>.convex.site) in the Detonate extension popup.",
+    const err = new Error(
+      "Set your Convex Site URL (e.g. http://127.0.0.1:3211 or https://<deployment>.convex.site) in the Detonate extension popup.",
     );
+    err.needsSetup = true;
+    throw err;
   }
   const res = await fetch(`${convexSiteUrl}${path}`, {
     ...options,
@@ -84,6 +95,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     .catch((err) =>
       sendResponse({
         ok: false,
+        needsSetup: Boolean(err?.needsSetup),
         error: err instanceof Error ? err.message : "Detonate request failed.",
       }),
     );

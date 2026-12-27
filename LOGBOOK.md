@@ -46,3 +46,8 @@ A running record of key technical trade-offs and why we made them while building
 - **Where:** `extension/background.js`, `extension/content.js`, `convex/http.ts`
 - **Decision:** Route all extension API calls and snapshot image fetches through the Manifest V3 service worker (`background.js`), isolate the hover popover inside a Shadow DOM root, and include a Popout Sandbox link alongside the inline iframe.
 - **Trade-offs:** Sites with strict Content Security Policies (Gmail, GitHub, X) block direct content-script `fetch` (`connect-src`), external images (`img-src`), or third-party `iframe` (`frame-src`). Proxying fetches in the service worker and providing a one-click Popout fallback keeps Detonate reliable across strict websites without weakening host security.
+
+## 9. Shift-Left Live Chrome Extension Audit (`scripts/ext-audit.mjs` / `npm run verify:ext`)
+- **Where:** `scripts/ext-audit.mjs`, `extension/content.js`, `extension/background.js`, `extension/manifest.json`
+- **What went wrong:** Static syntax checks (`node --check`) missed three real browser bugs: `a[href^="http"]` ignored relative `<a href="/path">` links across Wikipedia/GitHub/Reddit, `mouseout` fired when moving between nested `<span>` children inside `<a>` (cancelling the dwell timer), and pasting `:3210`/`.convex.cloud` failed with 404.
+- **Decision:** Added `scripts/ext-audit.mjs` to load the real unpacked `/extension` into Chromium for Testing, verify popup URL normalization (`:3210` → `:3211`), test relative and nested-child links live against `http://127.0.0.1:3211`, and capture a visual hover screenshot (`.ui-audit/ext/extension-hover.png`).

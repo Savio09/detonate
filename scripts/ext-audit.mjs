@@ -1,0 +1,177 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { chromium } from "playwright";
+
+const EXT_PATH = path.resolve("extension");
+const OUT_DIR = path.resolve(".ui-audit/ext");
+fs.mkdirSync(OUT_DIR, { recursive: true });
+
+const CHROMIUM_BIN =
+  "/Users/fdeclan/Library/Caches/ms-playwright/chromium-1234/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing";
+
+const checks = [];
+function record(name, pass, detail) {
+  checks.push({ name, pass, detail });
+}
+
+const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "detonate-ext-audit-"));
+
+const context = await chromium.launchPersistentContext(userDataDir, {
+  executablePath: fs.existsSync(CHROMIUM_BIN) ? CHROMIUM_BIN : undefined,
+  headless: true,
+  args: [
+    `--disable-extensions-except=${EXT_PATH}`,
+    `--load-extension=${EXT_PATH}`,
+    "--headless=new",
+  ],
+});
+
+try {
+  // Discover loaded extension ID from its MV3 service worker
+  let worker = context.serviceWorkers()[0];
+  if (!worker) {
+    worker = await context.waitForEvent("serviceworker", { timeout: 10000 });
+  }
+  const extId = new URL(worker.url()).host;
+  record("extension-worker-loaded", Boolean(extId), `extensionId=${extId}`);
+
+  // Configure popup with :3210 to verify auto-normalization to :3211
+  const popupPage = await context.newPage();
+  await popupPage.goto(`chrome-extension://${extId}/popup.html`, {
+    waitUntil: "domcontentloaded",
+  });
+  await popupPage.fill("#site-url", "http://127.0.0.1:3210");
+  await popupPage.click("#save-btn");
+  await popupPage.waitForTimeout(250);
+  const savedVal = await popupPage.inputValue("#site-url");
+  record(
+    "popup-normalizes-local-convex-port",
+    savedVal === "http://127.0.0.1:3211",
+    `input after save=${savedVal}`,
+  );
+  await popupPage.close();
+
+  // Open a real webpage and inject relative, nested-child, and direct links
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const errs = [];
+  page.on("pageerror", (e) => errs.push(e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error") errs.push(m.text());
+  });
+
+  await page.goto("https://example.com", { waitUntil: "networkidle" });
+  await page.waitForTimeout(350);
+
+  await page.evaluate(() => {
+    const container = document.createElement("div");
+    container.style.cssText =
+      "max-width:600px;margin:24px auto;padding:20px;background:#fff;border-radius:8px;display:flex;flex-direction:column;gap:14px;font-family:sans-serif;";
+    container.innerHTML = `
+      <a id="rel" href="/relative-path">Relative link (/relative-path)</a>
+      <a id="nested" href="https://httpbingo.org/redirect/2" style="display:inline-block;padding:10px 14px;border:1px solid #d4d4d8;border-radius:6px;">
+        <span id="nested-inner">Track parcel (nested span · 2 hops)</span>
+      </a>
+      <a id="direct" href="https://stripe.com/payments">Stripe official link</a>
+    `;
+    document.body.prepend(container);
+  });
+
+  const hasShadow = await page.evaluate(() =>
+    Boolean(document.querySelector("#detonate-shadow-root")),
+  );
+  record("shadow-host-injected", hasShadow, `present=${hasShadow}`);
+
+  // 1. Relative link test
+  await page.locator("#rel").hover();
+  await page.waitForTimeout(450);
+  const relCard = await page.evaluate(() => {
+    const card = document
+      .querySelector("#detonate-shadow-root")
+      ?.shadowRoot?.querySelector(".card");
+    return card
+      ? {
+          visible: getComputedStyle(card).display !== "none",
+          text: card.textContent?.replace(/\s+/g, " ").trim().slice(0, 140),
+        }
+      : { visible: false, text: "" };
+  });
+  record(
+    "relative-link-opens-popover",
+    relCard.visible && /example\.com/i.test(relCard.text),
+    JSON.stringify(relCard),
+  );
+
+  // Close before next test
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(150);
+
+  // 2. Nested <a><span> link test (move from outer <a> padding into inner <span> mid-dwell)
+  const nestedBox = await page.locator("#nested").boundingBox();
+  await page.mouse.move(nestedBox.x + 4, nestedBox.y + 12);
+  await page.waitForTimeout(90);
+  await page.mouse.move(nestedBox.x + 60, nestedBox.y + 18);
+  await page.waitForTimeout(1500);
+
+  await page.screenshot({
+    path: path.join(OUT_DIR, "extension-hover.png"),
+    fullPage: false,
+  });
+
+  const nestedCard = await page.evaluate(() => {
+    const card = document
+      .querySelector("#detonate-shadow-root")
+      ?.shadowRoot?.querySelector(".card");
+    return card
+      ? {
+          visible: getComputedStyle(card).display !== "none",
+          text: card.textContent?.replace(/\s+/g, " ").trim().slice(0, 200),
+        }
+      : { visible: false, text: "" };
+  });
+  record(
+    "nested-link-resolves-live",
+    nestedCard.visible &&
+      /httpbingo\.org/i.test(nestedCard.text) &&
+      /(Safe|Suspicious)/i.test(nestedCard.text),
+    JSON.stringify(nestedCard),
+  );
+
+  // 3. Escape closes popover
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(150);
+  const hiddenAfterEsc = await page.evaluate(() => {
+    const card = document
+      .querySelector("#detonate-shadow-root")
+      ?.shadowRoot?.querySelector(".card");
+    return card ? getComputedStyle(card).display === "none" : true;
+  });
+  record(
+    "escape-closes-popover",
+    hiddenAfterEsc,
+    `hiddenAfterEsc=${hiddenAfterEsc}`,
+  );
+
+  record(
+    "zero-page-errors",
+    errs.length === 0,
+    errs.length === 0 ? "0 errors" : JSON.stringify(errs),
+  );
+
+  const failed = checks.filter((c) => !c.pass);
+  console.log(`\nExtension Audit Report (${OUT_DIR}):`);
+  for (const c of checks) {
+    console.log(`  ${c.pass ? "PASS" : "FAIL"}  ${c.name} — ${c.detail}`);
+  }
+  console.log(
+    `\nSummary: ${checks.length - failed.length}/${checks.length} passed, ${failed.length} failed.`,
+  );
+
+  if (failed.length > 0) {
+    process.exitCode = 1;
+  }
+} finally {
+  await context.close();
+  fs.rmSync(userDataDir, { recursive: true, force: true });
+}
