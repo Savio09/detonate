@@ -12,10 +12,11 @@ dist
 dist-ssr
 *.local
 
-# Local environment files and hackathon reference screenshots
+# Local environment files, UI audit artifacts, and hackathon reference screenshots
 .env
 .env.*
 !.env.example
+.ui-audit/
 prizes/
 
 # Editor directories and files
