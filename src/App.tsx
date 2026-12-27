@@ -22,6 +22,7 @@ import {
 import { InspectorPanel } from "./components/InspectorPanel";
 import { LiveFeedPanel } from "./components/LiveFeedPanel";
 import { ExtensionGuidePanel } from "./components/ExtensionGuidePanel";
+import { DetonateLogo } from "./components/DetonateLogo";
 
 const HOVER_DWELL_MS = 220;
 const CLOSE_GRACE_MS = 180;
@@ -230,19 +231,16 @@ export default function App() {
     "font-medium text-blue-700 underline decoration-blue-300 underline-offset-2 hover:bg-blue-50 hover:decoration-blue-700 rounded-sm px-0.5 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500/40";
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div
+      className="min-h-screen bg-background text-foreground"
+      data-detonate-native="true"
+    >
       {/* Compact Single-Row App Header */}
       <header className="sticky top-0 z-30 h-14 border-b border-zinc-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex items-center gap-2.5 min-w-0">
-            <img
-              src="/detonate.svg"
-              alt=""
-              aria-hidden="true"
-              className="h-7 w-7 shrink-0"
-            />
-            <h1 className="text-sm font-semibold tracking-tight text-zinc-950 truncate">
-              Detonate
+            <h1 className="m-0 flex items-center min-w-0 leading-none">
+              <DetonateLogo />
             </h1>
             <span className="hidden sm:inline text-xs text-zinc-400">/</span>
             <span className="hidden sm:inline text-xs text-zinc-500 truncate">

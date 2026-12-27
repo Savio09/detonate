@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -16,6 +17,15 @@ function record(name, pass, detail) {
 }
 
 const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "detonate-ext-audit-"));
+
+const APP_PORT = 4174;
+const APP_URL = `http://127.0.0.1:${APP_PORT}/`;
+const appServer = spawn(
+  "./node_modules/.bin/vite",
+  ["preview", "--host", "127.0.0.1", "--port", String(APP_PORT), "--strictPort"],
+  { stdio: "pipe" },
+);
+await new Promise((resolve) => setTimeout(resolve, 1500));
 
 const context = await chromium.launchPersistentContext(userDataDir, {
   executablePath: fs.existsSync(CHROMIUM_BIN) ? CHROMIUM_BIN : undefined,
@@ -159,6 +169,78 @@ try {
     errs.length === 0 ? "0 errors" : JSON.stringify(errs),
   );
 
+  // 4. Native Detonate app with extension active: strictly 1 popover + no-op logo link
+  const appPage = await context.newPage();
+  await appPage.setViewportSize({ width: 1440, height: 900 });
+  await appPage.goto(APP_URL, { waitUntil: "networkidle" });
+  await appPage.waitForTimeout(450);
+
+  await appPage.locator("main a[href]").first().hover();
+  await appPage.waitForTimeout(650);
+  await appPage.screenshot({
+    path: path.join(OUT_DIR, "native-app-hover.png"),
+    fullPage: false,
+  });
+
+  const nativeOverlayCheck = await appPage.evaluate(() => {
+    const nativeDialogs = document.querySelectorAll('[role="dialog"]').length;
+    const shadowHost = document.querySelector("#detonate-shadow-root");
+    const extCard = shadowHost?.shadowRoot?.querySelector(".card");
+    const extCardVisible = Boolean(
+      shadowHost &&
+        getComputedStyle(shadowHost).display !== "none" &&
+        extCard &&
+        getComputedStyle(extCard).display !== "none",
+    );
+    return {
+      nativeDialogs,
+      shadowHostPresent: Boolean(shadowHost),
+      extCardVisible,
+    };
+  });
+  record(
+    "native-app-single-popover",
+    nativeOverlayCheck.nativeDialogs === 1 &&
+      !nativeOverlayCheck.shadowHostPresent &&
+      !nativeOverlayCheck.extCardVisible,
+    JSON.stringify(nativeOverlayCheck),
+  );
+
+  await appPage.keyboard.press("Escape");
+  await appPage.waitForTimeout(150);
+
+  const logoLink = appPage.locator('header h1 a[href="#"]').first();
+  const logoPresent = (await logoLink.count()) === 1;
+  let logoDetail = "header h1 a[href=\"#\"] not found";
+  let logoOk = false;
+  if (logoPresent) {
+    await logoLink.hover();
+    await appPage.waitForTimeout(400);
+    const dialogsOnLogoHover = await appPage.locator('[role="dialog"]').count();
+    const urlBefore = appPage.url();
+    await logoLink.click();
+    await appPage.waitForTimeout(150);
+    const logoState = await appPage.evaluate(() => {
+      const a = document.querySelector('header h1 a[href="#"]');
+      const img = a?.querySelector('img[src="/detonate.svg"]');
+      return {
+        hasIcon: Boolean(img),
+        text: a?.textContent?.trim() ?? "",
+        hash: window.location.hash,
+        href: window.location.href,
+      };
+    });
+    logoOk =
+      logoState.hasIcon &&
+      logoState.text === "Detonate" &&
+      dialogsOnLogoHover === 0 &&
+      logoState.hash === "" &&
+      logoState.href === urlBefore;
+    logoDetail = JSON.stringify({ ...logoState, dialogsOnLogoHover });
+  }
+  record("logo-link-noop", logoOk, logoDetail);
+  await appPage.close();
+
   const failed = checks.filter((c) => !c.pass);
   console.log(`\nExtension Audit Report (${OUT_DIR}):`);
   for (const c of checks) {
@@ -173,5 +255,6 @@ try {
   }
 } finally {
   await context.close();
+  appServer.kill();
   fs.rmSync(userDataDir, { recursive: true, force: true });
 }

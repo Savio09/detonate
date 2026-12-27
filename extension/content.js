@@ -1,4 +1,11 @@
 (() => {
+  function isNativeDetonateApp() {
+    return Boolean(
+      document.querySelector('meta[name="detonate-app"]') ||
+        document.querySelector('[data-detonate-native="true"]'),
+    );
+  }
+  if (isNativeDetonateApp()) return;
   if (window.__detonateInjected) return;
   window.__detonateInjected = true;
 
@@ -165,6 +172,9 @@
 
   function findInspectableAnchor(target) {
     if (!target || typeof target.closest !== "function") return null;
+    if (isNativeDetonateApp() || target.closest('[data-detonate-native="true"]')) {
+      return null;
+    }
     if (host.contains(target)) return null;
     const anchor = target.closest("a[href]");
     if (!anchor) return null;

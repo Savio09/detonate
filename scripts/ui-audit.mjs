@@ -87,6 +87,36 @@ try {
     `header height=${desktop.headerHeight}px (max 72px)`,
   );
 
+  // 1b. DetonateLogo link check (icon + text inside <a href="#"> that stays put on click)
+  const logoLink = page.locator('header h1 a[href="#"]').first();
+  let logoCheckOk = false;
+  let logoCheckDetail = 'header h1 a[href="#"] not found';
+  if ((await logoLink.count()) === 1) {
+    await logoLink.hover();
+    await page.waitForTimeout(350);
+    const dialogsOnLogoHover = await page.locator("[role='dialog']").count();
+    const urlBefore = page.url();
+    await logoLink.click();
+    await page.waitForTimeout(120);
+    const logoInfo = await page.evaluate(() => {
+      const a = document.querySelector('header h1 a[href="#"]');
+      return {
+        hasIcon: Boolean(a?.querySelector('img[src="/detonate.svg"]')),
+        text: a?.textContent?.trim() ?? "",
+        hash: window.location.hash,
+        href: window.location.href,
+      };
+    });
+    logoCheckOk =
+      logoInfo.hasIcon &&
+      logoInfo.text === "Detonate" &&
+      dialogsOnLogoHover === 0 &&
+      logoInfo.hash === "" &&
+      logoInfo.href === urlBefore;
+    logoCheckDetail = JSON.stringify({ ...logoInfo, dialogsOnLogoHover });
+  }
+  record("logo-link-noop", logoCheckOk, logoCheckDetail);
+
   // 2. Check for leaked dev/plan jargon
   const leakedPatterns = [/Slice\s+\d+/i, /Stage\s+1/i, /Lorem ipsum/i, /\bTODO\b/];
   const leakedHits = leakedPatterns

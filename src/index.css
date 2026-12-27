@@ -76,3 +76,8 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Prevent an older, unreloaded Detonate extension build from stacking a second popover on the native app */
+#detonate-shadow-root {
+  display: none !important;
+}
