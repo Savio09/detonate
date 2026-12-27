@@ -50,12 +50,12 @@
 **Description:** Define the `linkScans` table and indexes in `convex/schema.ts`, implement queries/mutations with a 10-minute cache in `convex/scans.ts`, and implement the `"use node"` `resolveLink` action in `convex/detonateActions.ts` (HTTP redirect chain walker, RDAP domain age lookup, deterministic scoring, and optional OpenAI `gpt-4o-mini` summary).
 
 **Acceptance criteria:**
-- [ ] `convex/schema.ts` defines `linkScans` with `by_normalized_url` and `by_updated_at` indexes
-- [ ] `requestResolve` serves fresh cached results and schedules `resolveLink` on cache miss
-- [ ] `resolveLink` walks up to 6 redirects with SSRF checks per hop, queries RDAP, and patches the scan record
+- [x] `convex/schema.ts` defines `linkScans` with `by_normalized_url` and `by_updated_at` indexes
+- [x] `requestResolve` serves fresh cached results and schedules `resolveLink` on cache miss
+- [x] `resolveLink` walks up to 6 redirects with SSRF checks per hop (including `<meta refresh>` + DNS IP resolution), queries RDAP, and patches the scan record
 
 **Verification:**
-- [ ] `npm run typecheck && npm run build` passes
+- [x] `node --test tests/forensics.test.ts && ./node_modules/.bin/tsc -b && ./node_modules/.bin/tsc --noEmit -p convex/tsconfig.json && ./node_modules/.bin/vite build` passes
 
 **Dependencies:** Task 2
 
@@ -69,8 +69,8 @@
 ---
 
 ## Checkpoint: After Tasks 1–3
-- [ ] Forensics unit tests pass
-- [ ] `npm run typecheck && npm run build` passes cleanly
+- [x] Forensics unit tests pass
+- [x] Typecheck & build pass cleanly
 - [ ] Review backend architecture with human before building UI
 
 ---

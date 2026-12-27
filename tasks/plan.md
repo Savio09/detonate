@@ -30,10 +30,10 @@ Delivered across two surfaces backed by one Convex backend:
 - [x] Task 2: Deterministic link forensics (`convex/lib/forensics.ts`) and unit tests
 
 ### Phase 2: Backend & Hover X-Ray
-- [ ] Task 3: Convex schema (`linkScans`) and instant host resolution backend (`resolveLink`)
+- [x] Task 3: Convex schema (`linkScans`) and instant host resolution backend (`resolveLink`)
 
 ### Checkpoint: Backend Foundation
-- [ ] Forensics unit tests pass, typecheck & build pass cleanly
+- [x] Forensics unit tests pass, typecheck & build pass cleanly
 
 ### Phase 3: Interactive Hover UI & Cloud Sandbox
 - [ ] Task 4: Interactive Hover X-Ray Playground UI (Stage 1 floating host popover)
