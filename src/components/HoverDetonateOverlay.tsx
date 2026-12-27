@@ -3,10 +3,12 @@ import { useQuery } from "convex/react";
 import {
   AlertTriangle,
   ArrowRight,
+  Camera,
   ExternalLink,
   Globe,
   Loader2,
-  Pin,
+  Monitor,
+  Power,
   RefreshCw,
   ShieldCheck,
   X,
@@ -31,13 +33,17 @@ interface HoverDetonateOverlayProps {
   target: HoverTarget | null;
   scanId: Id<"linkScans"> | null;
   clientError: string | null;
+  sandboxRequested: boolean;
   onClose: () => void;
   onMouseEnterCard: () => void;
   onMouseLeaveCard: () => void;
   onForceRefresh: (url: string) => void;
+  onOpenSandbox: (scanId: Id<"linkScans">) => void;
+  onCloseSandbox: (scanId: Id<"linkScans">) => void;
 }
 
-const MAX_CARD_WIDTH = 360;
+const COMPACT_CARD_WIDTH = 360;
+const SANDBOX_CARD_WIDTH = 520;
 const VIEWPORT_PADDING = 12;
 const HEADER_SAFE_TOP = 64;
 
@@ -62,27 +68,48 @@ export function HoverDetonateOverlay({
   target,
   scanId,
   clientError,
+  sandboxRequested,
   onClose,
   onMouseEnterCard,
   onMouseLeaveCard,
   onForceRefresh,
+  onOpenSandbox,
+  onCloseSandbox,
 }: HoverDetonateOverlayProps) {
   const cardRef = useRef<HTMLDivElement | null>(null);
+  const [viewMode, setViewMode] = useState<"live" | "screenshot">("live");
   const [coords, setCoords] = useState<{
     left: number;
     top: number;
     width: number;
-  }>({ left: VIEWPORT_PADDING, top: HEADER_SAFE_TOP, width: MAX_CARD_WIDTH });
+  }>({ left: VIEWPORT_PADDING, top: HEADER_SAFE_TOP, width: COMPACT_CARD_WIDTH });
 
   const scan = useQuery(api.scans.getById, scanId ? { scanId } : "skip");
+
+  const sandboxStatus = scan?.sandboxStatus ?? "idle";
+  const isSandboxLive = sandboxStatus === "live" && Boolean(scan?.liveViewUrl);
+  const isSandboxExpanded =
+    !clientError &&
+    (sandboxRequested ||
+      sandboxStatus === "starting" ||
+      sandboxStatus === "live" ||
+      (sandboxRequested && sandboxStatus === "failed"));
+
+  useEffect(() => {
+    setViewMode("live");
+  }, [target?.url]);
 
   const recomputePosition = useCallback(() => {
     if (!target || typeof window === "undefined") return;
 
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const width = Math.min(MAX_CARD_WIDTH, vw - VIEWPORT_PADDING * 2);
-    const measuredHeight = cardRef.current?.offsetHeight || 260;
+    const desiredWidth = isSandboxExpanded
+      ? SANDBOX_CARD_WIDTH
+      : COMPACT_CARD_WIDTH;
+    const width = Math.min(desiredWidth, vw - VIEWPORT_PADDING * 2);
+    const measuredHeight =
+      cardRef.current?.offsetHeight || (isSandboxExpanded ? 460 : 260);
 
     let left = target.rect.left;
     if (left + width > vw - VIEWPORT_PADDING) {
@@ -107,11 +134,18 @@ export function HoverDetonateOverlay({
     top = Math.max(HEADER_SAFE_TOP, Math.min(top, maxTop));
 
     setCoords({ left, top, width });
-  }, [target]);
+  }, [target, isSandboxExpanded]);
 
   useLayoutEffect(() => {
     recomputePosition();
-  }, [recomputePosition, scan?.resolveStatus, scan?.signals.length, clientError]);
+  }, [
+    recomputePosition,
+    scan?.resolveStatus,
+    scan?.sandboxStatus,
+    scan?.signals.length,
+    clientError,
+    viewMode,
+  ]);
 
   useEffect(() => {
     if (!target) return;
@@ -149,13 +183,22 @@ export function HoverDetonateOverlay({
         ? "bg-emerald-50 text-emerald-800 border-emerald-200"
         : "bg-zinc-100 text-zinc-700 border-zinc-200";
 
+  const activeTraps = scan?.detectedTraps
+    ? [
+        scan.detectedTraps.hasPasswordInput && "Password form",
+        scan.detectedTraps.hasCardInput && "Card fields",
+        scan.detectedTraps.hasUrgencyLanguage && "Urgency copy",
+        scan.detectedTraps.externalFormAction && "External form target",
+      ].filter((t): t is string => Boolean(t))
+    : [];
+
   return (
     <div
       ref={cardRef}
       role="dialog"
       aria-label="Detonate link host inspection"
       onMouseEnter={onMouseEnterCard}
-      onMouseLeave={onMouseLeaveCard}
+      onMouseLeave={isSandboxExpanded ? undefined : onMouseLeaveCard}
       style={{
         position: "fixed",
         left: `${coords.left}px`,
@@ -163,7 +206,7 @@ export function HoverDetonateOverlay({
         width: `${coords.width}px`,
         zIndex: 60,
       }}
-      className="rounded-lg border border-zinc-200 bg-white shadow-lg text-zinc-900 overflow-hidden"
+      className="rounded-lg border border-zinc-200 bg-white shadow-xl text-zinc-900 overflow-hidden"
     >
       {/* Compact Header */}
       <div className="flex items-center justify-between gap-2 border-b border-zinc-100 bg-zinc-50/90 px-3 py-2">
@@ -264,6 +307,113 @@ export function HoverDetonateOverlay({
               </div>
             </div>
 
+            {/* Expanded Remote Cloud Sandbox Window */}
+            {isSandboxExpanded && scan && (
+              <div className="rounded-md border border-zinc-200 overflow-hidden bg-zinc-950">
+                <div className="flex items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-[11px] text-zinc-300">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      className={`h-2 w-2 shrink-0 rounded-full ${
+                        isSandboxLive
+                          ? "bg-emerald-400 animate-pulse"
+                          : sandboxStatus === "starting"
+                            ? "bg-amber-400 animate-pulse"
+                            : "bg-zinc-500"
+                      }`}
+                    />
+                    <span className="truncate font-medium">
+                      Remote Cloud Sandbox · Anchor Browser
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {isSandboxLive && scan.screenshotUrl && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setViewMode((m) =>
+                            m === "live" ? "screenshot" : "live",
+                          )
+                        }
+                        className="inline-flex items-center gap-1 rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-200 hover:bg-zinc-700"
+                      >
+                        <Camera className="h-3 w-3" />
+                        {viewMode === "live" ? "Snapshot" : "Live"}
+                      </button>
+                    )}
+                    {scanId && (sandboxStatus === "live" || sandboxStatus === "starting") && (
+                      <button
+                        type="button"
+                        onClick={() => onCloseSandbox(scanId)}
+                        className="inline-flex items-center gap-1 rounded bg-red-950/80 px-1.5 py-0.5 text-[10px] text-red-200 hover:bg-red-900"
+                      >
+                        <Power className="h-3 w-3" />
+                        End
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {sandboxStatus === "starting" && (
+                  <div className="flex h-[240px] flex-col items-center justify-center gap-2 px-4 text-center text-xs text-zinc-300">
+                    <Loader2 className="h-5 w-5 animate-spin text-emerald-400" />
+                    <p className="font-medium">
+                      Booting isolated cloud browser…
+                    </p>
+                    <p className="text-[11px] text-zinc-400">
+                      Opening {finalHost} on a remote machine so your device
+                      never touches it.
+                    </p>
+                  </div>
+                )}
+
+                {isSandboxLive && viewMode === "live" && (
+                  <iframe
+                    src={scan.liveViewUrl}
+                    title="Anchor Browser isolated remote sandbox"
+                    className="h-[260px] w-full border-0 bg-zinc-950"
+                    allow="clipboard-read; clipboard-write"
+                  />
+                )}
+
+                {((isSandboxLive && viewMode === "screenshot") ||
+                  sandboxStatus === "captured") &&
+                  scan.screenshotUrl && (
+                    <img
+                      src={scan.screenshotUrl}
+                      alt={`Cloud sandbox snapshot of ${finalHost}`}
+                      className="max-h-[260px] w-full object-cover object-top bg-zinc-900"
+                    />
+                  )}
+
+                {sandboxStatus === "failed" && (
+                  <div className="p-3 text-xs text-amber-200 bg-zinc-900 space-y-1">
+                    <p className="font-semibold text-amber-100">
+                      Remote sandbox unavailable
+                    </p>
+                    <p className="text-[11px] text-zinc-300 break-words">
+                      {scan.sandboxError ?? "Could not start cloud session."}
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Detected DOM trap pills from Anchor Browser */}
+            {activeTraps.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {activeTraps.map((trap) => (
+                  <span
+                    key={trap}
+                    className="inline-flex items-center gap-1 rounded border border-red-200 bg-red-50 px-1.5 py-0.5 text-[10px] font-medium text-red-800"
+                  >
+                    <AlertTriangle className="h-2.5 w-2.5" />
+                    {trap}
+                  </span>
+                ))}
+              </div>
+            )}
+
             {/* Technical metadata row */}
             {!isResolving && scan && (
               <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-600">
@@ -298,8 +448,8 @@ export function HoverDetonateOverlay({
               )
             )}
 
-            {/* Top 2 signals */}
-            {!isResolving && scan && scan.signals.length > 0 && (
+            {/* Top 2 signals (shown in compact mode so sandbox stays tight) */}
+            {!isResolving && !isSandboxExpanded && scan && scan.signals.length > 0 && (
               <ul className="space-y-1 border-t border-zinc-100 pt-2">
                 {scan.signals.slice(0, 2).map((signal, idx) => (
                   <li
@@ -331,10 +481,25 @@ export function HoverDetonateOverlay({
 
       {/* Footer */}
       <div className="flex items-center justify-between gap-2 border-t border-zinc-100 bg-zinc-50/70 px-3 py-2 text-[11px]">
-        <span className="inline-flex items-center gap-1 text-zinc-500">
-          <Pin className="h-3 w-3" />
-          Synced to inspector
-        </span>
+        {!clientError && scanId ? (
+          isSandboxExpanded ? (
+            <span className="text-zinc-500">
+              Auto-closes after 2m · Esc to exit
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onOpenSandbox(scanId)}
+              className="inline-flex items-center gap-1.5 rounded-md bg-zinc-950 px-2.5 py-1 text-xs font-medium text-white hover:bg-zinc-800 transition-colors"
+            >
+              <Monitor className="h-3.5 w-3.5" />
+              Open Remote Sandbox
+            </button>
+          )
+        ) : (
+          <span className="text-zinc-400">Tracing host…</span>
+        )}
+
         {!clientError && (
           <a
             href={scan?.finalUrl ?? target.url}

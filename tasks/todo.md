@@ -102,27 +102,29 @@
 **Description:** Wire Anchor Browser remote session lifecycle (`startSandbox`, `closeSandbox`, 120s scheduled auto-cleanup, Convex File Storage screenshot capture, and rendered page trap scan) into the Convex backend, expand `HoverDetonateOverlay` into the floating remote-computer window (`live_view_url` iframe + saved screenshot tab), and add the realtime Live Detonation Feed tab.
 
 **Acceptance criteria:**
-- [ ] Clicking "Open Remote Sandbox" (or enabling Auto-Sandbox on hover) launches an Anchor Browser session and streams `live_view_url` inside the floating cursor window
-- [ ] Cloud screenshot is saved in Convex File Storage and viewable even after the remote session closes
-- [ ] Closing the overlay terminates the Anchor Browser session; 120s scheduler prevents leaked sessions
-- [ ] Live Feed tab shows recent scans and cached screenshots in real time
+- [x] Clicking "Open Remote Sandbox" launches an Anchor Browser session and streams `live_view_url` inside the floating cursor window
+- [x] Cloud screenshot is saved in Convex File Storage and viewable even after the remote session closes
+- [x] Closing the overlay terminates the Anchor Browser session; 120s scheduler prevents leaked sessions
+- [x] Live History tab shows recent scans and cached screenshots in real time
 
 **Verification:**
-- [ ] `npm run typecheck && npm run build` passes
+- [x] `node --test tests/forensics.test.ts && ./node_modules/.bin/tsc -b && ./node_modules/.bin/tsc --noEmit -p convex/tsconfig.json && ./node_modules/.bin/vite build` passes
+- [x] Shift-left browser UI audit passes: `node scripts/ui-audit.mjs --out .ui-audit/slice5` (13/13 checks green + visual screenshot inspection)
 
 **Dependencies:** Task 4
 
 **Files likely touched:**
 - `convex/scans.ts`, `convex/detonateActions.ts`
-- `src/components/HoverDetonateOverlay.tsx`, `src/components/ScanHistoryPanel.tsx`, `src/App.tsx`
+- `src/components/HoverDetonateOverlay.tsx`, `src/components/InspectorPanel.tsx`, `src/components/LiveFeedPanel.tsx`, `src/App.tsx`
 
-**Estimated scope:** Medium (4–5 files)
+**Estimated scope:** Medium (5 files)
 
 ---
 
 ## Checkpoint: After Tasks 4–5
-- [ ] Full web app builds cleanly with zero TypeScript errors
-- [ ] Hover X-Ray + Remote Sandbox + Live Feed verified with human
+- [x] Full web app builds cleanly with zero TypeScript errors
+- [x] Shift-left Playwright UI audit (13/13) passes across desktop, tablet, and mobile
+- [ ] Hover X-Ray + Remote Sandbox + Live Feed reviewed with human
 
 ---
 

@@ -2,17 +2,28 @@
 
 import dns from "node:dns/promises";
 import OpenAI from "openai";
+import type {
+  ScreenshotRequestSchema,
+  SessionCreateRequestSchema,
+  SessionCreateResponseSchema,
+  WebUnlockerRequestSchema,
+} from "anchorbrowser";
 import { v } from "convex/values";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import {
+  detectPageTraps,
   getRegistrableDomain,
   isPrivateHost,
   normalizeAndValidateUrl,
   scoreForensics,
+  type DetectedTraps,
   type ForensicSignal,
   type RiskVerdict,
 } from "./lib/forensics";
+
+const ANCHOR_API_BASE = "https://api.anchorbrowser.io";
 
 const MAX_REDIRECT_HOPS = 6;
 const USER_AGENT = "Detonate-Link-Inspector/1.0 (+https://buildbreak.sh)";
@@ -412,6 +423,286 @@ export const resolveLink = internalAction({
       summary,
       nextSteps,
       resolveError,
+    });
+  },
+});
+
+async function captureAnchorScreenshot(
+  apiKey: string,
+  sessionId: string,
+  targetUrl: string,
+): Promise<Blob | null> {
+  try {
+    const payload: ScreenshotRequestSchema = {
+      url: targetUrl,
+      width: 1280,
+      height: 800,
+      image_quality: 85,
+      wait: 700,
+    };
+    const res = await fetch(
+      `${ANCHOR_API_BASE}/v1/tools/screenshot?sessionId=${encodeURIComponent(sessionId)}`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "anchor-api-key": apiKey,
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(20000),
+      },
+    );
+    if (!res.ok) return null;
+    const buffer = await res.arrayBuffer();
+    if (buffer.byteLength === 0) return null;
+    const contentType = res.headers.get("content-type") || "image/png";
+    return new Blob([buffer], { type: contentType });
+  } catch {
+    return null;
+  }
+}
+
+async function fetchRenderedHtml(
+  apiKey: string,
+  targetUrl: string,
+): Promise<string | null> {
+  try {
+    const payload: WebUnlockerRequestSchema = { url: targetUrl };
+    const res = await fetch(`${ANCHOR_API_BASE}/v1/tools/fetch/webpage`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "anchor-api-key": apiKey,
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) return null;
+    const html = await res.text();
+    return html.length > 0 ? html.slice(0, 60_000) : null;
+  } catch {
+    return null;
+  }
+}
+
+export const startSandbox = internalAction({
+  args: { scanId: v.id("linkScans") },
+  handler: async (ctx, args) => {
+    const apiKey = process.env.ANCHORBROWSER_API_KEY;
+    if (!apiKey) {
+      await ctx.runMutation(internal.scans.patchSandboxError, {
+        scanId: args.scanId,
+        sandboxError:
+          "ANCHORBROWSER_API_KEY is not configured in Convex. Run: npx convex env set ANCHORBROWSER_API_KEY <your-key>",
+      });
+      return;
+    }
+
+    const scan = await ctx.runQuery(internal.scans.getInternalScan, {
+      scanId: args.scanId,
+    });
+    if (!scan) return;
+
+    let targetUrl: string;
+    let targetHost: string;
+    try {
+      const validated = normalizeAndValidateUrl(scan.finalUrl ?? scan.normalizedUrl);
+      targetUrl = validated.normalizedUrl;
+      targetHost = validated.originalHost;
+    } catch (err) {
+      await ctx.runMutation(internal.scans.patchSandboxError, {
+        scanId: args.scanId,
+        sandboxError:
+          err instanceof Error ? err.message : "Blocked unsafe URL before sandbox launch.",
+      });
+      return;
+    }
+
+    const createPayload: SessionCreateRequestSchema = {
+      session: {
+        initial_url: targetUrl,
+        recording: { active: false },
+        timeout: { max_duration: 2, idle_timeout: 2 },
+        live_view: { read_only: false },
+        tags: ["detonate-sandbox"],
+      },
+    };
+
+    let sessionId: string | undefined;
+    let liveViewUrl: string | undefined;
+
+    try {
+      const createRes = await fetch(`${ANCHOR_API_BASE}/v1/sessions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "anchor-api-key": apiKey,
+        },
+        body: JSON.stringify(createPayload),
+        signal: AbortSignal.timeout(20000),
+      });
+
+      if (!createRes.ok) {
+        const errText = await createRes.text().catch(() => "");
+        await ctx.runMutation(internal.scans.patchSandboxError, {
+          scanId: args.scanId,
+          sandboxError: `Anchor Browser returned HTTP ${createRes.status}${errText ? `: ${errText.slice(0, 140)}` : ""}`,
+        });
+        return;
+      }
+
+      const body = (await createRes.json()) as SessionCreateResponseSchema;
+      sessionId = body.data?.id;
+      liveViewUrl = body.data?.live_view_url;
+    } catch (err) {
+      await ctx.runMutation(internal.scans.patchSandboxError, {
+        scanId: args.scanId,
+        sandboxError:
+          err instanceof Error
+            ? `Could not reach Anchor Browser: ${err.message}`
+            : "Failed to start Anchor Browser session.",
+      });
+      return;
+    }
+
+    if (!sessionId || !liveViewUrl) {
+      await ctx.runMutation(internal.scans.patchSandboxError, {
+        scanId: args.scanId,
+        sandboxError: "Anchor Browser did not return a live_view_url for this session.",
+      });
+      return;
+    }
+
+    // Stream the isolated remote browser into the cursor overlay immediately.
+    await ctx.runMutation(internal.scans.patchSandboxLive, {
+      scanId: args.scanId,
+      anchorSessionId: sessionId,
+      liveViewUrl,
+    });
+
+    // Best-effort parallel screenshot storage + rendered DOM trap scan.
+    const [screenshotBlob, renderedHtml] = await Promise.all([
+      captureAnchorScreenshot(apiKey, sessionId, targetUrl),
+      fetchRenderedHtml(apiKey, targetUrl),
+    ]);
+
+    let screenshotStorageId: Id<"_storage"> | undefined;
+    if (screenshotBlob) {
+      screenshotStorageId = await ctx.storage.store(screenshotBlob);
+    }
+
+    let detectedTraps: DetectedTraps | undefined;
+    let pageTitle = scan.pageTitle;
+    if (renderedHtml) {
+      detectedTraps = detectPageTraps(renderedHtml, targetHost);
+      pageTitle = pageTitle ?? extractHtmlTitle(renderedHtml);
+    }
+
+    if (screenshotStorageId || detectedTraps) {
+      const rescored = scoreForensics({
+        originalHost: scan.originalHost,
+        finalHost: targetHost,
+        redirectChain: scan.redirectChain,
+        isHttps: scan.isHttps,
+        hasPunycode: scan.hasPunycode,
+        domainAgeDays: scan.domainAgeDays,
+        pageText: renderedHtml ?? pageTitle,
+        detectedTraps,
+      });
+
+      const signals = [...rescored.signals];
+      if (scan.metaRefreshDetected) {
+        signals.push({
+          severity: "medium",
+          label: "HTML meta-refresh redirect",
+          detail: "Page bounced to another destination using a hidden HTML meta-refresh tag.",
+        });
+      }
+      if (scan.resolveError) {
+        signals.push({
+          severity: "medium",
+          label: "Incomplete host resolution",
+          detail: scan.resolveError,
+        });
+      }
+
+      const finalScore = Math.min(
+        100,
+        rescored.riskScore + (scan.metaRefreshDetected ? 15 : 0),
+      );
+      const finalVerdict: RiskVerdict = finalScore >= 25 ? "suspicious" : "safe";
+
+      const { summary, nextSteps } = await polishSummaryWithOpenAI({
+        originalHost: scan.originalHost,
+        finalHost: targetHost,
+        hopCount: scan.hopCount,
+        verdict: finalVerdict,
+        riskScore: finalScore,
+        domainAgeDays: scan.domainAgeDays,
+        signals,
+        fallbackSummary: rescored.fallbackSummary,
+        fallbackNextSteps: rescored.fallbackNextSteps,
+      });
+
+      await ctx.runMutation(internal.scans.patchSandboxCapture, {
+        scanId: args.scanId,
+        screenshotStorageId,
+        detectedTraps,
+        pageTitle,
+        brandImpersonated: rescored.brandImpersonated,
+        verdict: finalVerdict,
+        riskScore: finalScore,
+        signals,
+        summary,
+        nextSteps,
+      });
+    }
+  },
+});
+
+async function terminateAnchorSession(sessionId: string): Promise<void> {
+  const apiKey = process.env.ANCHORBROWSER_API_KEY;
+  if (!apiKey) return;
+  try {
+    await fetch(`${ANCHOR_API_BASE}/v1/sessions/${encodeURIComponent(sessionId)}`, {
+      method: "DELETE",
+      headers: { "anchor-api-key": apiKey },
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch {
+    // Ignore errors when session already expired or closed
+  }
+}
+
+export const closeSandbox = internalAction({
+  args: { scanId: v.id("linkScans") },
+  handler: async (ctx, args) => {
+    const scan = await ctx.runQuery(internal.scans.getInternalScan, {
+      scanId: args.scanId,
+    });
+    if (!scan) return;
+
+    if (scan.anchorSessionId) {
+      await terminateAnchorSession(scan.anchorSessionId);
+    }
+    await ctx.runMutation(internal.scans.markSandboxClosed, {
+      scanId: args.scanId,
+    });
+  },
+});
+
+export const closeSandboxIfActive = internalAction({
+  args: { scanId: v.id("linkScans") },
+  handler: async (ctx, args) => {
+    const scan = await ctx.runQuery(internal.scans.getInternalScan, {
+      scanId: args.scanId,
+    });
+    if (!scan || !scan.anchorSessionId) return;
+    if (scan.sandboxStatus !== "live" && scan.sandboxStatus !== "starting") return;
+
+    await terminateAnchorSession(scan.anchorSessionId);
+    await ctx.runMutation(internal.scans.markSandboxClosed, {
+      scanId: args.scanId,
     });
   },
 });

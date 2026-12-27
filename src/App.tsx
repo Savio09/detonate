@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import {
   ArrowUpRight,
+  Clock,
   Globe,
   Inbox,
   Plus,
@@ -19,14 +20,17 @@ import {
   type HoverTarget,
 } from "./components/HoverDetonateOverlay";
 import { InspectorPanel } from "./components/InspectorPanel";
+import { LiveFeedPanel } from "./components/LiveFeedPanel";
 
 const HOVER_DWELL_MS = 220;
 const CLOSE_GRACE_MS = 180;
 
-type WorkspaceTab = "inbox" | "feed" | "custom";
+type WorkspaceTab = "inbox" | "feed" | "custom" | "history";
 
 export default function App() {
   const requestResolve = useMutation(api.scans.requestResolve);
+  const requestSandbox = useMutation(api.scans.requestSandbox);
+  const requestCloseSandbox = useMutation(api.scans.requestCloseSandbox);
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("inbox");
   const [modifierOnly, setModifierOnly] = useState(false);
@@ -36,6 +40,7 @@ export default function App() {
   const [activeScanId, setActiveScanId] = useState<Id<"linkScans"> | null>(null);
   const [inspectedUrl, setInspectedUrl] = useState<string | null>(null);
   const [clientError, setClientError] = useState<string | null>(null);
+  const [sandboxRequested, setSandboxRequested] = useState(false);
 
   const [customUrlInput, setCustomUrlInput] = useState("");
   const [customLinks, setCustomLinks] = useState<FeedLinkItem[]>([]);
@@ -95,6 +100,7 @@ export default function App() {
       source: "playground" | "custom",
     ) => {
       const domRect = el.getBoundingClientRect();
+      setSandboxRequested(false);
       setActiveTarget({
         url,
         label,
@@ -140,9 +146,11 @@ export default function App() {
         window.clearTimeout(dwellTimerRef.current);
         dwellTimerRef.current = null;
       }
-      closeTimerRef.current = window.setTimeout(() => {
-        setActiveTarget(null);
-      }, CLOSE_GRACE_MS);
+      if (!sandboxRequested) {
+        closeTimerRef.current = window.setTimeout(() => {
+          setActiveTarget(null);
+        }, CLOSE_GRACE_MS);
+      }
     },
     onFocus: (e: React.FocusEvent<HTMLAnchorElement>) => {
       setHoveredRawUrl(url);
@@ -159,16 +167,38 @@ export default function App() {
   }, []);
 
   const handleOverlayMouseLeave = useCallback(() => {
+    if (sandboxRequested) return;
     closeTimerRef.current = window.setTimeout(() => {
       setActiveTarget(null);
     }, CLOSE_GRACE_MS);
-  }, []);
+  }, [sandboxRequested]);
+
+  const handleOpenSandbox = useCallback(
+    (scanId: Id<"linkScans">) => {
+      clearTimers();
+      setSandboxRequested(true);
+      void requestSandbox({ scanId });
+    },
+    [clearTimers, requestSandbox],
+  );
+
+  const handleCloseSandbox = useCallback(
+    (scanId: Id<"linkScans">) => {
+      setSandboxRequested(false);
+      void requestCloseSandbox({ scanId });
+    },
+    [requestCloseSandbox],
+  );
 
   const handleCloseOverlay = useCallback(() => {
     clearTimers();
+    if (sandboxRequested && activeScanId) {
+      void requestCloseSandbox({ scanId: activeScanId });
+    }
+    setSandboxRequested(false);
     setActiveTarget(null);
     setHoveredRawUrl(null);
-  }, [clearTimers]);
+  }, [clearTimers, sandboxRequested, activeScanId, requestCloseSandbox]);
 
   const handleAddCustomLink = (event: React.FormEvent) => {
     event.preventDefault();
@@ -210,11 +240,9 @@ export default function App() {
             <h1 className="text-sm font-semibold tracking-tight text-zinc-950 truncate">
               Detonate
             </h1>
-            <span className="hidden sm:inline text-xs text-zinc-400">
-              /
-            </span>
+            <span className="hidden sm:inline text-xs text-zinc-400">/</span>
             <span className="hidden sm:inline text-xs text-zinc-500 truncate">
-              Hover Link Host X-Ray
+              Hover Link Host X-Ray &amp; Cloud Sandbox
             </span>
           </div>
 
@@ -260,13 +288,19 @@ export default function App() {
             {/* Browser Chrome */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-3.5 py-2.5">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="hidden sm:flex items-center gap-1.5" aria-hidden="true">
+                <div
+                  className="hidden sm:flex items-center gap-1.5"
+                  aria-hidden="true"
+                >
                   <span className="h-2.5 w-2.5 rounded-full bg-zinc-300" />
                   <span className="h-2.5 w-2.5 rounded-full bg-zinc-300" />
                   <span className="h-2.5 w-2.5 rounded-full bg-zinc-300" />
                 </div>
 
-                <nav aria-label="Workspace views" className="flex items-center gap-1 text-xs">
+                <nav
+                  aria-label="Workspace views"
+                  className="flex flex-wrap items-center gap-1 text-xs"
+                >
                   <button
                     type="button"
                     onClick={() => setActiveTab("inbox")}
@@ -303,6 +337,18 @@ export default function App() {
                     <Plus className="h-3.5 w-3.5" />
                     Add Link
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("history")}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition-colors ${
+                      activeTab === "history"
+                        ? "bg-white text-zinc-950 border border-zinc-200 shadow-sm"
+                        : "text-zinc-600 hover:text-zinc-950"
+                    }`}
+                  >
+                    <Clock className="h-3.5 w-3.5" />
+                    History
+                  </button>
                 </nav>
               </div>
 
@@ -311,7 +357,9 @@ export default function App() {
                   ? "mail.example/inbox/8841"
                   : activeTab === "feed"
                     ? "web.example/links"
-                    : "detonate/custom"}
+                    : activeTab === "history"
+                      ? "detonate/live-feed"
+                      : "detonate/custom"}
               </span>
             </div>
 
@@ -323,11 +371,16 @@ export default function App() {
                     <h2 className="text-base font-semibold text-zinc-950">
                       Delivery notice &amp; December account links
                     </h2>
-                    <time className="text-xs text-zinc-400">Today, 10:14 AM</time>
+                    <time className="text-xs text-zinc-400">
+                      Today, 10:14 AM
+                    </time>
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
                     <span>
-                      From: <strong className="font-medium text-zinc-800">Dispatch &amp; Billing Desk</strong>
+                      From:{" "}
+                      <strong className="font-medium text-zinc-800">
+                        Dispatch &amp; Billing Desk
+                      </strong>
                     </span>
                     <span>To: You</span>
                   </div>
@@ -389,8 +442,8 @@ export default function App() {
                   </p>
                   <p className="text-xs text-zinc-500 pt-2">
                     {modifierOnly
-                      ? "Tip: Hold Option / Alt while hovering any link above, or click a link to inspect without leaving this page."
-                      : "Tip: Hover any blue link above—no right-click or copy/paste needed. Clicking inspects without navigating away."}
+                      ? "Tip: Hold Option / Alt while hovering any link above, then click Open Remote Sandbox to preview it on a remote computer."
+                      : "Tip: Hover any blue link above to trace its host, then click Open Remote Sandbox to preview the page on an isolated cloud computer."}
                   </p>
                 </div>
               </article>
@@ -488,7 +541,19 @@ export default function App() {
               </div>
             )}
 
-            {/* Simulated Browser Bottom-Left URL Status Bar (shows the naive raw href for contrast!) */}
+            {/* Tab 4: Live Convex Scan History */}
+            {activeTab === "history" && (
+              <LiveFeedPanel
+                selectedScanId={activeScanId}
+                onSelectScan={(scanId, url) => {
+                  setClientError(null);
+                  setActiveScanId(scanId);
+                  setInspectedUrl(url);
+                }}
+              />
+            )}
+
+            {/* Simulated Browser Bottom-Left URL Status Bar */}
             <div className="pointer-events-none absolute bottom-0 left-0 right-0 flex items-center justify-between border-t border-zinc-100 bg-zinc-50/90 px-3 py-1.5 text-[11px] text-zinc-400">
               <span className="truncate font-mono">
                 {hoveredRawUrl
@@ -504,6 +569,8 @@ export default function App() {
             url={inspectedUrl}
             clientError={clientError}
             onForceRefresh={(url) => void triggerResolve(url, "playground", true)}
+            onOpenSandbox={handleOpenSandbox}
+            onCloseSandbox={handleCloseSandbox}
           />
         </div>
       </main>
@@ -512,10 +579,13 @@ export default function App() {
         target={activeTarget}
         scanId={activeScanId}
         clientError={clientError}
+        sandboxRequested={sandboxRequested}
         onClose={handleCloseOverlay}
         onMouseEnterCard={handleOverlayMouseEnter}
         onMouseLeaveCard={handleOverlayMouseLeave}
         onForceRefresh={(url) => void triggerResolve(url, "playground", true)}
+        onOpenSandbox={handleOpenSandbox}
+        onCloseSandbox={handleCloseSandbox}
       />
     </div>
   );

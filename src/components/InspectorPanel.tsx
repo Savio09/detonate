@@ -5,7 +5,9 @@ import {
   ExternalLink,
   Globe,
   Loader2,
+  Monitor,
   MousePointerClick,
+  Power,
   RefreshCw,
   Server,
   ShieldCheck,
@@ -18,6 +20,8 @@ interface InspectorPanelProps {
   url: string | null;
   clientError: string | null;
   onForceRefresh: (url: string) => void;
+  onOpenSandbox: (scanId: Id<"linkScans">) => void;
+  onCloseSandbox: (scanId: Id<"linkScans">) => void;
 }
 
 function formatAge(days?: number): string {
@@ -34,6 +38,8 @@ export function InspectorPanel({
   url,
   clientError,
   onForceRefresh,
+  onOpenSandbox,
+  onCloseSandbox,
 }: InspectorPanelProps) {
   const scan = useQuery(api.scans.getById, scanId ? { scanId } : "skip");
 
@@ -49,8 +55,9 @@ export function InspectorPanel({
         </h2>
         <p className="mt-1.5 text-xs leading-relaxed text-zinc-600">
           Move your cursor over any highlighted link in the inbox or web feed.
-          Notice how the tiny bottom-left URL preview only shows the initial
-          link, while Detonate traces redirects, DNS IPs, and domain age live.
+          Inspect redirects, DNS IPs, and domain age instantly—or open the page
+          on a remote Anchor Browser cloud computer so your device never touches
+          it.
         </p>
         <dl className="mt-4 space-y-2 border-t border-zinc-100 pt-3 text-xs text-zinc-600">
           <div className="flex items-center justify-between">
@@ -62,8 +69,8 @@ export function InspectorPanel({
             <dd className="font-mono text-zinc-900">Safe · Suspicious</dd>
           </div>
           <div className="flex items-center justify-between">
-            <dt className="text-zinc-500">Keyboard support</dt>
-            <dd className="font-mono text-zinc-900">Tab + Esc</dd>
+            <dt className="text-zinc-500">Remote sandbox</dt>
+            <dd className="font-mono text-zinc-900">Anchor Browser</dd>
           </div>
         </dl>
       </aside>
@@ -75,6 +82,17 @@ export function InspectorPanel({
   const originalHost = scan?.originalHost ?? "";
   const finalHost = scan?.finalHost ?? originalHost;
   const hostChanged = Boolean(scan?.finalHost && scan.finalHost !== originalHost);
+  const sandboxActive =
+    scan?.sandboxStatus === "live" || scan?.sandboxStatus === "starting";
+
+  const activeTraps = scan?.detectedTraps
+    ? [
+        scan.detectedTraps.hasPasswordInput && "Password form",
+        scan.detectedTraps.hasCardInput && "Card fields",
+        scan.detectedTraps.hasUrgencyLanguage && "Urgency copy",
+        scan.detectedTraps.externalFormAction && "External form target",
+      ].filter((t): t is string => Boolean(t))
+    : [];
 
   return (
     <aside className="rounded-lg border border-zinc-200 bg-white overflow-hidden">
@@ -152,6 +170,65 @@ export function InspectorPanel({
                 </p>
               )}
             </div>
+
+            {/* Sandbox CTA */}
+            <div className="flex items-center gap-2">
+              {sandboxActive ? (
+                <button
+                  type="button"
+                  onClick={() => onCloseSandbox(scan._id)}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800 hover:bg-red-100 transition-colors"
+                >
+                  <Power className="h-3.5 w-3.5" />
+                  End Remote Sandbox
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onOpenSandbox(scan._id)}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-md bg-zinc-950 px-3 py-2 text-xs font-medium text-white hover:bg-zinc-800 transition-colors"
+                >
+                  <Monitor className="h-3.5 w-3.5" />
+                  Open Remote Sandbox
+                </button>
+              )}
+            </div>
+
+            {/* Sandbox error if any */}
+            {scan.sandboxStatus === "failed" && scan.sandboxError && (
+              <div className="rounded border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-900">
+                {scan.sandboxError}
+              </div>
+            )}
+
+            {/* Stored Cloud Screenshot */}
+            {scan.screenshotUrl && (
+              <div className="space-y-1.5">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                  Cloud Sandbox Snapshot
+                </p>
+                <img
+                  src={scan.screenshotUrl}
+                  alt={`Cloud snapshot of ${finalHost}`}
+                  className="w-full rounded border border-zinc-200 object-cover object-top max-h-44"
+                />
+              </div>
+            )}
+
+            {/* Detected DOM traps */}
+            {activeTraps.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {activeTraps.map((trap) => (
+                  <span
+                    key={trap}
+                    className="inline-flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-800"
+                  >
+                    <AlertTriangle className="h-3 w-3" />
+                    {trap}
+                  </span>
+                ))}
+              </div>
+            )}
 
             {/* Plain-English summary */}
             {scan.summary && (

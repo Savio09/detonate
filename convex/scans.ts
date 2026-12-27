@@ -7,7 +7,7 @@ import {
 } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { signalValidator } from "./schema";
+import { detectedTrapsValidator, signalValidator } from "./schema";
 import { normalizeAndValidateUrl } from "./lib/forensics";
 
 const CACHE_TTL_MS = 10 * 60 * 1000;
@@ -177,6 +177,141 @@ export const patchResolution = internalMutation({
     const { scanId, ...fields } = args;
     await ctx.db.patch("linkScans", scanId, {
       ...fields,
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+const SANDBOX_MAX_LIFETIME_MS = 120_000;
+
+export const requestSandbox = mutation({
+  args: { scanId: v.id("linkScans") },
+  handler: async (ctx, args) => {
+    const scan = await ctx.db.get("linkScans", args.scanId);
+    if (!scan) {
+      throw new Error("Scan record not found.");
+    }
+
+    if (scan.sandboxStatus === "live" && scan.liveViewUrl) {
+      return { scanId: scan._id, alreadyLive: true };
+    }
+
+    if (scan.sandboxStatus === "starting") {
+      return { scanId: scan._id, alreadyLive: false };
+    }
+
+    await ctx.db.patch("linkScans", args.scanId, {
+      sandboxStatus: "starting",
+      sandboxError: undefined,
+      updatedAt: Date.now(),
+    });
+
+    await ctx.scheduler.runAfter(0, internal.detonateActions.startSandbox, {
+      scanId: args.scanId,
+    });
+
+    await ctx.scheduler.runAfter(
+      SANDBOX_MAX_LIFETIME_MS,
+      internal.detonateActions.closeSandboxIfActive,
+      { scanId: args.scanId },
+    );
+
+    return { scanId: args.scanId, alreadyLive: false };
+  },
+});
+
+export const requestCloseSandbox = mutation({
+  args: { scanId: v.id("linkScans") },
+  handler: async (ctx, args) => {
+    const scan = await ctx.db.get("linkScans", args.scanId);
+    if (!scan) return { ok: true };
+
+    if (!scan.anchorSessionId) {
+      await ctx.db.patch("linkScans", args.scanId, {
+        sandboxStatus: scan.screenshotStorageId ? "captured" : "closed",
+        liveViewUrl: undefined,
+        updatedAt: Date.now(),
+      });
+      return { ok: true };
+    }
+
+    await ctx.scheduler.runAfter(0, internal.detonateActions.closeSandbox, {
+      scanId: args.scanId,
+    });
+    return { ok: true };
+  },
+});
+
+export const patchSandboxLive = internalMutation({
+  args: {
+    scanId: v.id("linkScans"),
+    anchorSessionId: v.string(),
+    liveViewUrl: v.string(),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch("linkScans", args.scanId, {
+      sandboxStatus: "live",
+      anchorSessionId: args.anchorSessionId,
+      liveViewUrl: args.liveViewUrl,
+      sandboxError: undefined,
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+export const patchSandboxCapture = internalMutation({
+  args: {
+    scanId: v.id("linkScans"),
+    screenshotStorageId: v.optional(v.id("_storage")),
+    detectedTraps: v.optional(detectedTrapsValidator),
+    pageTitle: v.optional(v.string()),
+    brandImpersonated: v.optional(v.string()),
+    verdict: v.union(v.literal("safe"), v.literal("suspicious")),
+    riskScore: v.number(),
+    signals: v.array(signalValidator),
+    summary: v.string(),
+    nextSteps: v.array(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const { scanId, screenshotStorageId, detectedTraps, pageTitle, ...rest } = args;
+    const existing = await ctx.db.get("linkScans", scanId);
+    if (!existing) return;
+
+    await ctx.db.patch("linkScans", scanId, {
+      ...rest,
+      screenshotStorageId: screenshotStorageId ?? existing.screenshotStorageId,
+      detectedTraps: detectedTraps ?? existing.detectedTraps,
+      pageTitle: pageTitle ?? existing.pageTitle,
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+export const patchSandboxError = internalMutation({
+  args: {
+    scanId: v.id("linkScans"),
+    sandboxError: v.string(),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch("linkScans", args.scanId, {
+      sandboxStatus: "failed",
+      sandboxError: args.sandboxError,
+      liveViewUrl: undefined,
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+export const markSandboxClosed = internalMutation({
+  args: { scanId: v.id("linkScans") },
+  handler: async (ctx, args) => {
+    const existing = await ctx.db.get("linkScans", args.scanId);
+    if (!existing) return;
+
+    await ctx.db.patch("linkScans", args.scanId, {
+      sandboxStatus: existing.screenshotStorageId ? "captured" : "closed",
+      liveViewUrl: undefined,
+      anchorSessionId: undefined,
       updatedAt: Date.now(),
     });
   },

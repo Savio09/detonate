@@ -37,10 +37,10 @@ Delivered across two surfaces backed by one Convex backend:
 
 ### Phase 3: Interactive Hover UI & Cloud Sandbox
 - [x] Task 4: Interactive Hover X-Ray Playground UI (Stage 1 floating host popover)
-- [ ] Task 5: Cursor-anchored Anchor Browser cloud sandbox window (Stage 2) and Live Feed
+- [x] Task 5: Cursor-anchored Anchor Browser cloud sandbox window (Stage 2) and Live Feed
 
 ### Checkpoint: Full Web App End-to-End
-- [ ] Hover X-Ray, Remote Sandbox (`live_view_url` + stored screenshot), and Live Feed build and work cleanly
+- [x] Hover X-Ray, Remote Sandbox (`live_view_url` + stored screenshot), and Live Feed build and work cleanly
 
 ### Phase 4: Chrome Extension & Build Break Log
 - [ ] Task 6: Convex HTTP API (`convex/http.ts`), Manifest V3 Chrome Extension (`/extension`), and `hackathon.md`
