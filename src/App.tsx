@@ -7,7 +7,6 @@ import {
   Inbox,
   Plus,
   Puzzle,
-  Shield,
 } from "lucide-react";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
@@ -236,9 +235,12 @@ export default function App() {
       <header className="sticky top-0 z-30 h-14 border-b border-zinc-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-zinc-950 text-white">
-              <Shield className="h-4 w-4" />
-            </div>
+            <img
+              src="/detonate.svg"
+              alt=""
+              aria-hidden="true"
+              className="h-7 w-7 shrink-0"
+            />
             <h1 className="text-sm font-semibold tracking-tight text-zinc-950 truncate">
               Detonate
             </h1>

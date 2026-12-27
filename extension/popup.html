@@ -12,8 +12,14 @@
         color: #18181b;
         background: #ffffff;
       }
+      .brand-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 4px;
+      }
       h1 {
-        margin: 0 0 4px;
+        margin: 0;
         font-size: 14px;
         font-weight: 600;
       }
@@ -70,7 +76,10 @@
     </style>
   </head>
   <body>
-    <h1>Detonate</h1>
+    <div class="brand-row">
+      <img src="icons/icon48.png" alt="" width="20" height="20" />
+      <h1>Detonate</h1>
+    </div>
     <p>Hover any link on the web to trace its true host or open it in an isolated cloud sandbox.</p>
 
     <label class="field" for="site-url">Convex Site URL</label>
