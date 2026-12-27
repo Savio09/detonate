@@ -79,13 +79,13 @@
 **Description:** Build the interactive Hover Playground with realistic hoverable links + custom URL injector, and Stage 1 of the viewport-aware floating `HoverDetonateOverlay` showing true resolved host, redirect hops, RDAP domain age, and risk signals on hover.
 
 **Acceptance criteria:**
-- [ ] Hovering any playground or custom link for ~220ms opens the floating X-Ray card beside the cursor without clipping off-screen
-- [ ] Moving the cursor into the floating card keeps it open; `Escape` or outside click closes it
-- [ ] Displays resolved host, hop chain, domain age, risk badge, and plain-English summary reactively via `useQuery`
+- [x] Hovering any playground or custom link for ~220ms opens the floating X-Ray card beside the cursor without clipping off-screen
+- [x] Moving the cursor into the floating card keeps it open; `Escape` or outside click closes it
+- [x] Displays resolved host, hop chain, domain age, risk badge (`safe` / `suspicious`), and plain-English summary reactively via `useQuery`
 
 **Verification:**
-- [ ] `npm run typecheck && npm run build` passes
-- [ ] Manual check of hover positioning and custom link addition
+- [x] `node --test tests/forensics.test.ts && ./node_modules/.bin/tsc -b && ./node_modules/.bin/tsc --noEmit -p convex/tsconfig.json && ./node_modules/.bin/vite build` passes
+- [ ] Manual check of hover positioning and custom link addition in browser
 
 **Dependencies:** Task 3
 

@@ -36,7 +36,7 @@ Delivered across two surfaces backed by one Convex backend:
 - [x] Forensics unit tests pass, typecheck & build pass cleanly
 
 ### Phase 3: Interactive Hover UI & Cloud Sandbox
-- [ ] Task 4: Interactive Hover X-Ray Playground UI (Stage 1 floating host popover)
+- [x] Task 4: Interactive Hover X-Ray Playground UI (Stage 1 floating host popover)
 - [ ] Task 5: Cursor-anchored Anchor Browser cloud sandbox window (Stage 2) and Live Feed
 
 ### Checkpoint: Full Web App End-to-End
