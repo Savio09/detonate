@@ -20,14 +20,14 @@ Delivered across two surfaces backed by one Convex backend:
   - `Sessions.goto({ path: { sessionId }, body: { url } })`
   - `Sessions.deleteSession({ path: { session_id } })` (plus a 120s Convex `ctx.scheduler.runAfter` failsafe so cloud sessions never leak).
   - `Tools.screenshotWebpage` (`/v1/tools/screenshot`) / `/v1/sessions/{sessionId}/screenshot` and `Tools.fetchWebpage` (`/v1/tools/fetch-webpage`) for cloud screenshot capture into Convex File Storage and rendered trap detection.
-- **Deterministic-first scoring:** Hard URL, redirect-chain, RDAP domain-age, brand-lookalike, and page-trap checks always produce a grounded verdict (`safe` / `suspicious` / `scam`) even when `OPENAI_API_KEY` is unset; when configured, `gpt-4o-mini` polishes the plain-English summary and next steps.
+- **Deterministic-first scoring (2 risk labels only):** Hard URL, redirect-chain, RDAP domain-age, brand-lookalike, and page-trap checks always produce a grounded binary verdict (`safe` or `suspicious`, plus `pending` while resolving) even when `OPENAI_API_KEY` is unset; when configured, `gpt-4o-mini` polishes the plain-English summary and next steps.
 - **Incremental learning cadence:** Built in 6 thin vertical slices (`Implement -> Verify -> Walkthrough -> Local Commit`).
 
 ## Task List
 
 ### Phase 1: Foundation & Forensics
 - [x] Task 1: Baseline, dependencies, verified SDK types, and task plan docs
-- [ ] Task 2: Deterministic link forensics (`convex/lib/forensics.ts`) and unit tests
+- [x] Task 2: Deterministic link forensics (`convex/lib/forensics.ts`) and unit tests
 
 ### Phase 2: Backend & Hover X-Ray
 - [ ] Task 3: Convex schema (`linkScans`) and instant host resolution backend (`resolveLink`)

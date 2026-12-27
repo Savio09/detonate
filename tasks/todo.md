@@ -28,13 +28,13 @@
 **Description:** Implement pure TypeScript URL normalization, SSRF/private-host guards, registrable domain extraction, shortener & brand-impersonation detection, page-trap inspection, and deterministic risk scoring, backed by a runnable unit test script.
 
 **Acceptance criteria:**
-- [ ] Rejects non-HTTP(S) schemes and private/loopback SSRF hosts (`localhost`, `127.0.0.1`, `10.x`, `192.168.x`, `169.254.x`)
-- [ ] Scores redirect host mismatches, young domains, suspicious TLDs, punycode, HTTP-only links, brand lookalikes, and credential traps deterministically
-- [ ] Unit tests verify safe, suspicious, scam, and SSRF cases
+- [x] Rejects non-HTTP(S) schemes and private/loopback SSRF hosts (`localhost`, `127.0.0.1`, `10.x`, `192.168.x`, `169.254.x`)
+- [x] Scores redirect host mismatches, young domains, suspicious TLDs, punycode, HTTP-only links, brand lookalikes, and credential traps deterministically into two labels (`safe` / `suspicious`)
+- [x] Unit tests verify safe, suspicious, trap-HTML, and SSRF cases
 
 **Verification:**
-- [ ] Unit tests pass on `convex/lib/forensics.ts`
-- [ ] `npm run typecheck && npm run build` passes
+- [x] Unit tests pass: `node --test tests/forensics.test.ts`
+- [x] Typecheck & build succeed: `./node_modules/.bin/tsc -b && ./node_modules/.bin/tsc --noEmit -p convex/tsconfig.json && ./node_modules/.bin/vite build`
 
 **Dependencies:** Task 1
 
