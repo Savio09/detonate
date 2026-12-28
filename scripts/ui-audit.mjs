@@ -144,10 +144,19 @@ try {
     aiSlopHits.length === 0 ? "Content-first tool layout" : aiSlopHits.join("; "),
   );
 
-  // 4. Hover first link -> check popover bounds, header/h1 collision, and copy consistency
+  // 4. Hover first link -> check popover bounds, header/h1 collision, full destination URL, and copy consistency
   const firstLink = page.locator("main a[href]").first();
   await firstLink.hover();
   await page.waitForTimeout(550);
+  await page
+    .waitForFunction(
+      () => {
+        const dest = document.querySelector('[data-testid="resolved-destination-url"]');
+        return Boolean(dest && /httpbingo\.org\/get/i.test(dest.textContent ?? ""));
+      },
+      { timeout: 4500 },
+    )
+    .catch(() => {});
   await page.screenshot({ path: path.join(outDir, "hover.png"), fullPage: false });
 
   const hoverCheck = await page.evaluate(() => {
@@ -156,6 +165,7 @@ try {
     const r = dlg.getBoundingClientRect();
     const header = document.querySelector("header")?.getBoundingClientRect();
     const h1 = document.querySelector("h1")?.getBoundingClientRect();
+    const destEl = dlg.querySelector('[data-testid="resolved-destination-url"]');
     const overlaps = (a, b) =>
       Boolean(
         a &&
@@ -182,6 +192,7 @@ try {
         r.bottom <= window.innerHeight,
       overlapsHeader: overlaps(r, header),
       overlapsH1: overlaps(r, h1),
+      destUrl: destEl?.textContent?.trim() ?? "",
       text: dlg.textContent ?? "",
     };
   });
@@ -199,6 +210,11 @@ try {
     hoverCheck.present
       ? `overlapsHeader=${hoverCheck.overlapsHeader}, overlapsH1=${hoverCheck.overlapsH1}`
       : "No dialog to evaluate",
+  );
+  record(
+    "popover-shows-full-destination-url",
+    Boolean(hoverCheck.present && /^https:\/\/httpbingo\.org\/get/i.test(hoverCheck.destUrl)),
+    `destUrl=${hoverCheck.destUrl || "(missing)"}`,
   );
 
   const contradictoryCopy =

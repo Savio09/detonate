@@ -133,12 +133,14 @@ try {
     const card = document
       .querySelector("#detonate-shadow-root")
       ?.shadowRoot?.querySelector(".card");
+    const destEl = card?.querySelector(".dest-url");
     return card
       ? {
           visible: getComputedStyle(card).display !== "none",
-          text: card.textContent?.replace(/\s+/g, " ").trim().slice(0, 200),
+          destUrl: destEl?.textContent?.trim() ?? "",
+          text: card.textContent?.replace(/\s+/g, " ").trim().slice(0, 220),
         }
-      : { visible: false, text: "" };
+      : { visible: false, destUrl: "", text: "" };
   });
   record(
     "nested-link-resolves-live",
@@ -146,6 +148,11 @@ try {
       /httpbingo\.org/i.test(nestedCard.text) &&
       /(Safe|Suspicious)/i.test(nestedCard.text),
     JSON.stringify(nestedCard),
+  );
+  record(
+    "extension-shows-full-destination-url",
+    /^https:\/\/httpbingo\.org\/get/i.test(nestedCard.destUrl),
+    `destUrl=${nestedCard.destUrl || "(missing)"}`,
   );
 
   // 3. Escape closes popover

@@ -352,6 +352,7 @@ export const resolveLink = internalAction({
     const scored = scoreForensics({
       originalHost: scan.originalHost,
       finalHost,
+      finalUrl: currentUrl,
       redirectChain,
       isHttps,
       hasPunycode,
@@ -485,6 +486,38 @@ async function fetchRenderedHtml(
   }
 }
 
+async function fetchAnchorSessionPage(
+  apiKey: string,
+  sessionId: string,
+): Promise<{ url?: string; title?: string } | null> {
+  try {
+    const res = await fetch(
+      `${ANCHOR_API_BASE}/v1/sessions/${encodeURIComponent(sessionId)}/pages`,
+      {
+        method: "GET",
+        headers: {
+          "anchor-api-key": apiKey,
+        },
+        signal: AbortSignal.timeout(8000),
+      },
+    );
+    if (!res.ok) return null;
+    const body = (await res.json()) as {
+      data?: {
+        items?: Array<{ url?: string; title?: string }>;
+      };
+    };
+    const items = body.data?.items;
+    if (!Array.isArray(items)) return null;
+    const httpPage = items.find(
+      (item) => typeof item.url === "string" && /^https?:\/\//i.test(item.url),
+    );
+    return httpPage ? { url: httpPage.url, title: httpPage.title } : null;
+  } catch {
+    return null;
+  }
+}
+
 export const startSandbox = internalAction({
   args: { scanId: v.id("linkScans") },
   handler: async (ctx, args) => {
@@ -586,31 +619,77 @@ export const startSandbox = internalAction({
       fetchRenderedHtml(apiKey, targetUrl),
     ]);
 
+    // Check active remote browser URL after load to capture client-side JS redirects.
+    const sessionPage = await fetchAnchorSessionPage(apiKey, sessionId);
+
     let screenshotStorageId: Id<"_storage"> | undefined;
     if (screenshotBlob) {
       screenshotStorageId = await ctx.storage.store(screenshotBlob);
     }
 
+    let resolvedUrl = targetUrl;
+    let resolvedHost = targetHost;
+    let resolvedIsHttps = scan.isHttps;
+    let resolvedHasPunycode = scan.hasPunycode;
+    const updatedRedirectChain = [...scan.redirectChain];
+    let jsRedirectDetected = false;
+
+    if (sessionPage?.url) {
+      try {
+        const validatedPostJs = normalizeAndValidateUrl(sessionPage.url);
+        if (validatedPostJs.normalizedUrl !== targetUrl) {
+          resolvedUrl = validatedPostJs.normalizedUrl;
+          resolvedHost = validatedPostJs.originalHost;
+          resolvedIsHttps = validatedPostJs.isHttps;
+          resolvedHasPunycode = validatedPostJs.hasPunycode;
+          if (
+            updatedRedirectChain[updatedRedirectChain.length - 1] !== resolvedUrl
+          ) {
+            updatedRedirectChain.push(resolvedUrl);
+          }
+          jsRedirectDetected = true;
+        }
+      } catch {
+        // Ignore private/non-HTTP browser internal URLs
+      }
+    }
+
+    const updatedHopCount = Math.max(0, updatedRedirectChain.length - 1);
+
     let detectedTraps: DetectedTraps | undefined;
     let pageTitle = scan.pageTitle;
     if (renderedHtml) {
-      detectedTraps = detectPageTraps(renderedHtml, targetHost);
+      detectedTraps = detectPageTraps(renderedHtml, resolvedHost);
       pageTitle = pageTitle ?? extractHtmlTitle(renderedHtml);
     }
+    const liveTitle = sessionPage?.title?.trim();
+    if (liveTitle && (jsRedirectDetected || !pageTitle)) {
+      pageTitle = liveTitle;
+    }
 
-    if (screenshotStorageId || detectedTraps) {
+    if (screenshotStorageId || detectedTraps || jsRedirectDetected) {
       const rescored = scoreForensics({
         originalHost: scan.originalHost,
-        finalHost: targetHost,
-        redirectChain: scan.redirectChain,
-        isHttps: scan.isHttps,
-        hasPunycode: scan.hasPunycode,
+        finalHost: resolvedHost,
+        finalUrl: resolvedUrl,
+        redirectChain: updatedRedirectChain,
+        isHttps: resolvedIsHttps,
+        hasPunycode: resolvedHasPunycode,
         domainAgeDays: scan.domainAgeDays,
         pageText: renderedHtml ?? pageTitle,
         detectedTraps,
       });
 
       const signals = [...rescored.signals];
+      if (jsRedirectDetected) {
+        const crossDomainJs =
+          getRegistrableDomain(targetHost) !== getRegistrableDomain(resolvedHost);
+        signals.push({
+          severity: crossDomainJs ? "high" : "medium",
+          label: "Client-side JS redirect",
+          detail: `Remote browser navigated to ${resolvedUrl} after executing page scripts.`,
+        });
+      }
       if (scan.metaRefreshDetected) {
         signals.push({
           severity: "medium",
@@ -626,16 +705,23 @@ export const startSandbox = internalAction({
         });
       }
 
+      const jsRedirectBonus = jsRedirectDetected
+        ? getRegistrableDomain(targetHost) !== getRegistrableDomain(resolvedHost)
+          ? 30
+          : 15
+        : 0;
       const finalScore = Math.min(
         100,
-        rescored.riskScore + (scan.metaRefreshDetected ? 15 : 0),
+        rescored.riskScore +
+          (scan.metaRefreshDetected ? 15 : 0) +
+          jsRedirectBonus,
       );
       const finalVerdict: RiskVerdict = finalScore >= 25 ? "suspicious" : "safe";
 
       const { summary, nextSteps } = await polishSummaryWithOpenAI({
         originalHost: scan.originalHost,
-        finalHost: targetHost,
-        hopCount: scan.hopCount,
+        finalHost: resolvedHost,
+        hopCount: updatedHopCount,
         verdict: finalVerdict,
         riskScore: finalScore,
         domainAgeDays: scan.domainAgeDays,
@@ -649,6 +735,10 @@ export const startSandbox = internalAction({
         screenshotStorageId,
         detectedTraps,
         pageTitle,
+        finalUrl: jsRedirectDetected ? resolvedUrl : undefined,
+        finalHost: jsRedirectDetected ? resolvedHost : undefined,
+        redirectChain: jsRedirectDetected ? updatedRedirectChain : undefined,
+        hopCount: jsRedirectDetected ? updatedHopCount : undefined,
         brandImpersonated: rescored.brandImpersonated,
         verdict: finalVerdict,
         riskScore: finalScore,

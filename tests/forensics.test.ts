@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   detectPageTraps,
+  detectSuspiciousDestinationFile,
   getRegistrableDomain,
   isPrivateHost,
   normalizeAndValidateUrl,
@@ -163,4 +164,49 @@ test("safe multi-hop same-host redirect summary never claims direct resolution",
   assert.doesNotMatch(result.fallbackSummary, /resolves directly/i);
   assert.doesNotMatch(result.fallbackSummary, /no suspicious signals/i);
   assert.match(result.fallbackSummary, /2 redirect hops/i);
+});
+
+test("flags direct executable downloads at the destination URL as suspicious", () => {
+  const result = scoreForensics({
+    originalHost: "downloads.example.com",
+    finalHost: "downloads.example.com",
+    finalUrl: "https://downloads.example.com/files/Invoice_Update.exe?dl=1",
+    redirectChain: ["https://downloads.example.com/files/Invoice_Update.exe?dl=1"],
+    isHttps: true,
+    hasPunycode: false,
+    domainAgeDays: 2000,
+  });
+
+  assert.equal(result.verdict, "suspicious");
+  assert.ok(result.riskScore >= 40);
+  assert.ok(
+    result.signals.some(
+      (s) => s.severity === "high" && s.label === "Direct executable download (.exe)",
+    ),
+  );
+  assert.deepEqual(
+    detectSuspiciousDestinationFile("https://example.com/releases/app.dmg"),
+    { kind: "executable", ext: ".dmg" },
+  );
+});
+
+test("flags direct archive downloads while leaving normal paths unaffected", () => {
+  const zipResult = scoreForensics({
+    originalHost: "files.example.com",
+    finalHost: "files.example.com",
+    finalUrl: "https://files.example.com/drop/statement.zip",
+    redirectChain: ["https://files.example.com/drop/statement.zip"],
+    isHttps: true,
+    hasPunycode: false,
+    domainAgeDays: 2000,
+  });
+
+  assert.equal(zipResult.verdict, "suspicious");
+  assert.ok(zipResult.riskScore >= 25);
+  assert.ok(
+    zipResult.signals.some(
+      (s) => s.severity === "medium" && s.label === "Direct archive download (.zip)",
+    ),
+  );
+  assert.equal(detectSuspiciousDestinationFile("https://httpbingo.org/get"), undefined);
 });

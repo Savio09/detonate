@@ -173,7 +173,10 @@ export function HoverDetonateOverlay({
     !clientError && (!scan || scan.resolveStatus === "resolving");
   const originalHost = scan?.originalHost ?? getSafeHost(target.url);
   const finalHost = scan?.finalHost ?? originalHost;
+  const originalUrl = scan?.normalizedUrl ?? target.url;
+  const finalUrl = scan?.finalUrl ?? originalUrl;
   const hostChanged = Boolean(scan?.finalHost && scan.finalHost !== originalHost);
+  const urlChanged = Boolean(scan?.finalUrl && scan.finalUrl !== originalUrl);
   const verdict = scan?.verdict ?? "pending";
 
   const badgeClass =
@@ -271,7 +274,7 @@ export function HoverDetonateOverlay({
           </div>
         ) : (
           <>
-            {/* Host Reveal */}
+            {/* Host & Full Destination Reveal */}
             <div
               className={`rounded border px-2.5 py-2 ${
                 hostChanged
@@ -281,7 +284,11 @@ export function HoverDetonateOverlay({
             >
               <div className="flex items-center justify-between text-[10px] font-medium uppercase tracking-wider text-zinc-500">
                 <span>
-                  {hostChanged ? "Destination changed" : "Resolved host"}
+                  {hostChanged
+                    ? "Host changed"
+                    : urlChanged
+                      ? "Destination changed"
+                      : "Resolved destination"}
                 </span>
                 {scan && (
                   <span className="font-mono">
@@ -305,6 +312,20 @@ export function HoverDetonateOverlay({
                   {finalHost}
                 </span>
               </div>
+
+              <p
+                data-testid="resolved-destination-url"
+                title={finalUrl}
+                className="mt-1 font-mono text-[11px] leading-snug text-zinc-600 break-all line-clamp-2"
+              >
+                {finalUrl}
+              </p>
+
+              {scan?.pageTitle && (
+                <p className="mt-1 text-[11px] text-zinc-500 truncate">
+                  {scan.pageTitle}
+                </p>
+              )}
             </div>
 
             {/* Expanded Remote Cloud Sandbox Window */}

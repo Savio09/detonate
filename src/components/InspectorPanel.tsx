@@ -168,10 +168,10 @@ export function InspectorPanel({
               </span>
             </div>
 
-            {/* Host transition */}
+            {/* Host & destination transition */}
             <div className="rounded border border-zinc-200 bg-zinc-50/70 p-3">
               <p className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
-                {hostChanged ? "Original → Resolved Host" : "Final Destination Host"}
+                {hostChanged ? "Original → Resolved Host" : "Final Destination"}
               </p>
               <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-xs">
                 {hostChanged && (
@@ -186,6 +186,12 @@ export function InspectorPanel({
                   {finalHost}
                 </span>
               </div>
+              <p
+                title={scan.finalUrl ?? scan.normalizedUrl}
+                className="mt-1 font-mono text-[11px] leading-snug text-zinc-600 break-all"
+              >
+                {scan.finalUrl ?? scan.normalizedUrl}
+              </p>
               {scan.pageTitle && (
                 <p className="mt-1.5 text-[11px] text-zinc-500 truncate">
                   {scan.pageTitle}

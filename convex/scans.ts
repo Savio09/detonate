@@ -265,6 +265,10 @@ export const patchSandboxCapture = internalMutation({
     screenshotStorageId: v.optional(v.id("_storage")),
     detectedTraps: v.optional(detectedTrapsValidator),
     pageTitle: v.optional(v.string()),
+    finalUrl: v.optional(v.string()),
+    finalHost: v.optional(v.string()),
+    redirectChain: v.optional(v.array(v.string())),
+    hopCount: v.optional(v.number()),
     brandImpersonated: v.optional(v.string()),
     verdict: v.union(v.literal("safe"), v.literal("suspicious")),
     riskScore: v.number(),
@@ -273,7 +277,17 @@ export const patchSandboxCapture = internalMutation({
     nextSteps: v.array(v.string()),
   },
   handler: async (ctx, args) => {
-    const { scanId, screenshotStorageId, detectedTraps, pageTitle, ...rest } = args;
+    const {
+      scanId,
+      screenshotStorageId,
+      detectedTraps,
+      pageTitle,
+      finalUrl,
+      finalHost,
+      redirectChain,
+      hopCount,
+      ...rest
+    } = args;
     const existing = await ctx.db.get("linkScans", scanId);
     if (!existing) return;
 
@@ -282,6 +296,10 @@ export const patchSandboxCapture = internalMutation({
       screenshotStorageId: screenshotStorageId ?? existing.screenshotStorageId,
       detectedTraps: detectedTraps ?? existing.detectedTraps,
       pageTitle: pageTitle ?? existing.pageTitle,
+      finalUrl: finalUrl ?? existing.finalUrl,
+      finalHost: finalHost ?? existing.finalHost,
+      redirectChain: redirectChain ?? existing.redirectChain,
+      hopCount: hopCount ?? existing.hopCount,
       updatedAt: Date.now(),
     });
   },

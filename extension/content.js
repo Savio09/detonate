@@ -112,6 +112,15 @@
     }
     .old-host { color: #a1a1aa; text-decoration: line-through; }
     .new-host { color: #09090b; font-weight: 600; }
+    .dest-url {
+      margin-top: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px; color: #52525b; word-break: break-all;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .page-title {
+      margin-top: 3px; font-size: 11px; color: #71717a;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
     .chips { display: flex; flex-wrap: wrap; gap: 5px; font-size: 11px; color: #52525b; }
     .chip {
       padding: 2px 6px; border: 1px solid #e4e4e7; border-radius: 4px; background: #fff;
@@ -266,7 +275,11 @@
     const resolving = !activeError && (!scan || scan.resolveStatus === "resolving");
     const origHost = scan?.originalHost || rawHost;
     const finalHost = scan?.finalHost || origHost;
+    const finalUrl = scan?.finalUrl || url;
     const changed = Boolean(scan?.finalHost && scan.finalHost !== origHost);
+    const urlChanged = Boolean(
+      scan?.finalUrl && scan.finalUrl !== (scan.normalizedUrl || url),
+    );
     const verdict = scan?.verdict || "pending";
 
     const badgeClass = activeNeedsSetup
@@ -328,13 +341,15 @@
             : `
           <div class="host-box ${changed ? "changed" : ""}">
             <div class="eyebrow">
-              <span>${changed ? "Destination changed" : "Resolved host"}</span>
+              <span>${changed ? "Host changed" : urlChanged ? "Destination changed" : "Resolved destination"}</span>
               <span>${scan ? (scan.hopCount === 0 ? "direct" : `${scan.hopCount} hops`) : ""}</span>
             </div>
             <div class="host-line">
               ${changed ? `<span class="old-host">${escapeHtml(origHost)}</span><span>→</span>` : ""}
               <span class="new-host">${escapeHtml(finalHost)}</span>
             </div>
+            <div class="dest-url" title="${escapeHtml(finalUrl)}">${escapeHtml(finalUrl)}</div>
+            ${scan?.pageTitle ? `<div class="page-title">${escapeHtml(scan.pageTitle)}</div>` : ""}
           </div>
           ${sandboxHtml}
           ${

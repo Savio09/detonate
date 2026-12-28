@@ -25,6 +25,7 @@ export interface NormalizedUrlResult {
 export interface ForensicsInput {
   originalHost: string;
   finalHost: string;
+  finalUrl?: string;
   redirectChain: string[];
   isHttps: boolean;
   hasPunycode: boolean;
@@ -294,6 +295,47 @@ export function detectBrandImpersonation(
   return undefined;
 }
 
+const EXECUTABLE_EXTENSIONS = [
+  ".exe",
+  ".msi",
+  ".dmg",
+  ".pkg",
+  ".apk",
+  ".scr",
+  ".bat",
+  ".cmd",
+  ".ps1",
+  ".sh",
+  ".vbs",
+  ".iso",
+];
+
+const ARCHIVE_EXTENSIONS = [".tar.gz", ".tgz", ".zip", ".rar", ".7z"];
+
+export function detectSuspiciousDestinationFile(
+  url?: string,
+): { kind: "executable" | "archive"; ext: string } | undefined {
+  if (!url) return undefined;
+  let pathname: string;
+  try {
+    pathname = new URL(url).pathname.toLowerCase();
+  } catch {
+    return undefined;
+  }
+
+  for (const ext of EXECUTABLE_EXTENSIONS) {
+    if (pathname.endsWith(ext)) {
+      return { kind: "executable", ext };
+    }
+  }
+  for (const ext of ARCHIVE_EXTENSIONS) {
+    if (pathname.endsWith(ext)) {
+      return { kind: "archive", ext };
+    }
+  }
+  return undefined;
+}
+
 export function detectPageTraps(content: string, finalHost: string): DetectedTraps {
   const hasPasswordInput =
     /<input[^>]+type=["']?password["']?/i.test(content) ||
@@ -408,6 +450,25 @@ export function scoreForensics(input: ForensicsInput): ForensicsResult {
       severity: "medium",
       label: `High-risk .${tld} TLD`,
       detail: `The .${tld} top-level domain is frequently used in disposable phishing campaigns.`,
+    });
+  }
+
+  const resolvedFinalUrl =
+    input.finalUrl ?? input.redirectChain[input.redirectChain.length - 1];
+  const fileRisk = detectSuspiciousDestinationFile(resolvedFinalUrl);
+  if (fileRisk?.kind === "executable") {
+    riskScore += 40;
+    signals.push({
+      severity: "high",
+      label: `Direct executable download (${fileRisk.ext})`,
+      detail: `Destination URL points directly to a downloadable ${fileRisk.ext} file.`,
+    });
+  } else if (fileRisk?.kind === "archive") {
+    riskScore += 25;
+    signals.push({
+      severity: "medium",
+      label: `Direct archive download (${fileRisk.ext})`,
+      detail: `Destination URL points directly to a downloadable ${fileRisk.ext} archive.`,
     });
   }
 
