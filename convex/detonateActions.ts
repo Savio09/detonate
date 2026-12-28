@@ -91,55 +91,76 @@ async function resolvePublicIps(hostname: string): Promise<{
   }
 }
 
+function buildRdapUrls(domain: string): string[] {
+  const encoded = encodeURIComponent(domain);
+  const urls = [`https://rdap.org/domain/${encoded}`];
+  if (domain.endsWith(".com")) {
+    urls.push(`https://rdap.verisign.com/com/v1/domain/${encoded}`);
+  } else if (domain.endsWith(".net")) {
+    urls.push(`https://rdap.verisign.com/net/v1/domain/${encoded}`);
+  } else if (domain.endsWith(".org")) {
+    urls.push(`https://rdap.publicinterestregistry.org/rdap/domain/${encoded}`);
+  }
+  return urls;
+}
+
 async function fetchRdapInfo(domain: string): Promise<{
   domainAgeDays?: number;
   registrar?: string;
 }> {
-  try {
-    const res = await fetch(`https://rdap.org/domain/${encodeURIComponent(domain)}`, {
-      headers: { Accept: "application/rdap+json" },
-      signal: AbortSignal.timeout(4000),
-    });
-    if (!res.ok) return {};
+  for (const url of buildRdapUrls(domain)) {
+    try {
+      const res = await fetch(url, {
+        headers: {
+          Accept: "application/rdap+json",
+          "User-Agent": USER_AGENT,
+        },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) continue;
 
-    const data = (await res.json()) as {
-      events?: Array<{ eventAction?: string; eventDate?: string }>;
-      entities?: Array<{
-        roles?: string[];
-        vcardArray?: [string, Array<[string, Record<string, unknown>, string, string]>];
-      }>;
-    };
+      const data = (await res.json()) as {
+        events?: Array<{ eventAction?: string; eventDate?: string }>;
+        entities?: Array<{
+          roles?: string[];
+          vcardArray?: [string, Array<[string, Record<string, unknown>, string, string]>];
+        }>;
+      };
 
-    let domainAgeDays: number | undefined;
-    const regEvent = data.events?.find(
-      (ev) => ev.eventAction === "registration" && typeof ev.eventDate === "string",
-    );
-    if (regEvent?.eventDate) {
-      const regMs = Date.parse(regEvent.eventDate);
-      if (!Number.isNaN(regMs)) {
-        domainAgeDays = Math.max(
-          0,
-          Math.floor((Date.now() - regMs) / (1000 * 60 * 60 * 24)),
-        );
+      let domainAgeDays: number | undefined;
+      const regEvent = data.events?.find(
+        (ev) => ev.eventAction === "registration" && typeof ev.eventDate === "string",
+      );
+      if (regEvent?.eventDate) {
+        const regMs = Date.parse(regEvent.eventDate);
+        if (!Number.isNaN(regMs)) {
+          domainAgeDays = Math.max(
+            0,
+            Math.floor((Date.now() - regMs) / (1000 * 60 * 60 * 24)),
+          );
+        }
       }
-    }
 
-    let registrar: string | undefined;
-    const registrarEntity = data.entities?.find((ent) =>
-      ent.roles?.includes("registrar"),
-    );
-    const vcardItems = registrarEntity?.vcardArray?.[1];
-    if (Array.isArray(vcardItems)) {
-      const fnItem = vcardItems.find((item) => item[0] === "fn");
-      if (fnItem && typeof fnItem[3] === "string") {
-        registrar = fnItem[3].trim();
+      let registrar: string | undefined;
+      const registrarEntity = data.entities?.find((ent) =>
+        ent.roles?.includes("registrar"),
+      );
+      const vcardItems = registrarEntity?.vcardArray?.[1];
+      if (Array.isArray(vcardItems)) {
+        const fnItem = vcardItems.find((item) => item[0] === "fn");
+        if (fnItem && typeof fnItem[3] === "string") {
+          registrar = fnItem[3].trim();
+        }
       }
-    }
 
-    return { domainAgeDays, registrar };
-  } catch {
-    return {};
+      if (domainAgeDays !== undefined || registrar !== undefined) {
+        return { domainAgeDays, registrar };
+      }
+    } catch {
+      // Try next RDAP endpoint
+    }
   }
+  return {};
 }
 
 async function polishSummaryWithOpenAI(args: {
