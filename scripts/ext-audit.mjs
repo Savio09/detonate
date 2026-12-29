@@ -60,6 +60,10 @@ try {
     savedVal === "http://127.0.0.1:3211",
     `input after save=${savedVal}`,
   );
+  // Switch to the live Convex site URL for end-to-end hover & sandbox checks
+  await popupPage.fill("#site-url", "https://fiery-leopard-329.convex.site");
+  await popupPage.click("#save-btn");
+  await popupPage.waitForTimeout(250);
   await popupPage.close();
 
   // Open a real webpage and inject relative, nested-child, and direct links
@@ -247,6 +251,133 @@ try {
   }
   record("logo-link-noop", logoOk, logoDetail);
   await appPage.close();
+
+  // 5. Strict-CSP webmail remote sandbox test (Gmail-like frame-src + style-src)
+  const popupProd = await context.newPage();
+  await popupProd.goto(`chrome-extension://${extId}/popup.html`, {
+    waitUntil: "domcontentloaded",
+  });
+  await popupProd.fill("#site-url", "https://fiery-leopard-329.convex.site");
+  await popupProd.click("#save-btn");
+  await popupProd.waitForTimeout(250);
+  await popupProd.close();
+
+  const mailPage = await context.newPage();
+  await mailPage.setViewportSize({ width: 1280, height: 800 });
+  await mailPage.route("https://example.com/**", async (route) => {
+    const resp = await route.fetch();
+    const headers = {
+      ...resp.headers(),
+      "content-security-policy":
+        "default-src 'self'; frame-src 'self' https://*.google.com; connect-src 'self'; img-src 'self' data:;",
+    };
+    await route.fulfill({ response: resp, headers });
+  });
+  await mailPage.goto("https://example.com", { waitUntil: "networkidle" });
+  await mailPage.waitForTimeout(350);
+
+  await mailPage.evaluate(() => {
+    window.__cspViolations = [];
+    window.__sandboxIframeMounts = 0;
+    document.addEventListener("securitypolicyviolation", (e) => {
+      window.__cspViolations.push({
+        directive: e.violatedDirective,
+        blockedURI: e.blockedURI,
+      });
+    });
+    const root = document.querySelector("#detonate-shadow-root")?.shadowRoot;
+    if (root) {
+      new MutationObserver((muts) => {
+        for (const m of muts) {
+          for (const n of m.addedNodes) {
+            if (
+              n.nodeName === "IFRAME" ||
+              (n.querySelectorAll && n.querySelectorAll("iframe").length > 0)
+            ) {
+              window.__sandboxIframeMounts += 1;
+            }
+          }
+        }
+      }).observe(root, { childList: true, subtree: true });
+    }
+  });
+
+  await mailPage.locator("a[href]").first().hover();
+  await mailPage.waitForTimeout(1600);
+  await mailPage.evaluate(() => {
+    document
+      .querySelector("#detonate-shadow-root")
+      ?.shadowRoot?.querySelector('[data-action="start-sandbox"]')
+      ?.click();
+  });
+
+  // Wait up to 14s for Anchor Browser viewer frame to load and move past "Connecting"
+  let anchorConnected = false;
+  let anchorFrameUrl = "";
+  let anchorStatusText = "";
+  const deadline = Date.now() + 14000;
+  while (Date.now() < deadline) {
+    const anchorFrame = mailPage
+      .frames()
+      .find((f) => f.url().startsWith("https://live.anchorbrowser.io"));
+    if (anchorFrame) {
+      anchorFrameUrl = anchorFrame.url();
+      const state = await anchorFrame
+        .evaluate(() => {
+          const text = (document.body?.innerText || "").trim();
+          const canvases = Array.from(document.querySelectorAll("canvas"));
+          const videos = Array.from(document.querySelectorAll("video"));
+          const hasSurface =
+            canvases.some((c) => c.width > 50 && c.height > 50) ||
+            videos.some((v) => v.readyState >= 2);
+          const stuckConnecting = /\bconnecting\b/i.test(text);
+          return { text: text.slice(0, 120), hasSurface, stuckConnecting };
+        })
+        .catch(() => null);
+      if (state) {
+        anchorStatusText = state.text;
+        if (state.hasSurface && !state.stuckConnecting) {
+          anchorConnected = true;
+          break;
+        }
+      }
+    }
+    await mailPage.waitForTimeout(700);
+  }
+
+  await mailPage.screenshot({
+    path: path.join(OUT_DIR, "strict-csp-sandbox.png"),
+    fullPage: false,
+  });
+
+  const strictCspDiag = await mailPage.evaluate(() => ({
+    cspViolations: window.__cspViolations,
+    iframeMounts: window.__sandboxIframeMounts,
+  }));
+
+  const frameOrStyleCsp = strictCspDiag.cspViolations.filter(
+    (v) =>
+      v.directive.includes("frame-src") || v.directive.includes("style-src"),
+  );
+  record(
+    "strict-csp-sandbox-no-csp-block",
+    frameOrStyleCsp.length === 0,
+    JSON.stringify(frameOrStyleCsp),
+  );
+  record(
+    "strict-csp-sandbox-single-iframe-mount",
+    strictCspDiag.iframeMounts === 1,
+    `iframeMounts=${strictCspDiag.iframeMounts}`,
+  );
+  record(
+    "strict-csp-sandbox-live-connected",
+    anchorConnected,
+    JSON.stringify({ anchorConnected, anchorFrameUrl, anchorStatusText }),
+  );
+
+  await mailPage.keyboard.press("Escape");
+  await mailPage.waitForTimeout(400);
+  await mailPage.close();
 
   const failed = checks.filter((c) => !c.pass);
   console.log(`\nExtension Audit Report (${OUT_DIR}):`);
