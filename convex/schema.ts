@@ -80,5 +80,12 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_normalized_url", ["normalizedUrl"])
-    .index("by_updated_at", ["updatedAt"]),
+    .index("by_updated_at", ["updatedAt"])
+    .index("by_sandbox_status", ["sandboxStatus"]),
+
+  rateLimits: defineTable({
+    key: v.string(),
+    count: v.number(),
+    windowStart: v.number(),
+  }).index("by_key", ["key"]),
 });

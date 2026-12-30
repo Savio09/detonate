@@ -19,6 +19,29 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+function hashClientIp(raw: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < raw.length; i++) {
+    hash ^= raw.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `ip_${(hash >>> 0).toString(16)}`;
+}
+
+function deriveClientKey(request: Request): string {
+  const forwarded =
+    request.headers.get("cf-connecting-ip") ||
+    request.headers.get("x-forwarded-for") ||
+    request.headers.get("x-real-ip") ||
+    "";
+  const firstIp = forwarded.split(",")[0]?.trim();
+  return firstIp ? hashClientIp(firstIp) : "ext_anonymous";
+}
+
+function isRateLimitError(message: string): boolean {
+  return /rate limit:/i.test(message);
+}
+
 const preflight = httpAction(async () => {
   return new Response(null, { status: 204, headers: corsHeaders });
 });
@@ -54,13 +77,12 @@ http.route({
         url: payload.url,
         source: "extension",
         forceRefresh: payload.forceRefresh === true,
+        clientKey: deriveClientKey(request),
       });
       return jsonResponse(result, 200);
     } catch (err) {
-      return jsonResponse(
-        { error: err instanceof Error ? err.message : "Failed to resolve URL." },
-        400,
-      );
+      const message = err instanceof Error ? err.message : "Failed to resolve URL.";
+      return jsonResponse({ error: message }, isRateLimitError(message) ? 429 : 400);
     }
   }),
 });
@@ -109,13 +131,12 @@ http.route({
     try {
       const result = await ctx.runMutation(api.scans.requestSandbox, {
         scanId: payload.scanId as Id<"linkScans">,
+        clientKey: deriveClientKey(request),
       });
       return jsonResponse(result, 200);
     } catch (err) {
-      return jsonResponse(
-        { error: err instanceof Error ? err.message : "Failed to start sandbox." },
-        400,
-      );
+      const message = err instanceof Error ? err.message : "Failed to start sandbox.";
+      return jsonResponse({ error: message }, isRateLimitError(message) ? 429 : 400);
     }
   }),
 });

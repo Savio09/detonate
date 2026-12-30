@@ -4,6 +4,7 @@ import {
   internalQuery,
   mutation,
   query,
+  type MutationCtx,
 } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
@@ -11,6 +12,47 @@ import { detectedTrapsValidator, signalValidator } from "./schema";
 import { normalizeAndValidateUrl } from "./lib/forensics";
 
 const CACHE_TTL_MS = 10 * 60 * 1000;
+const RESOLVE_LIMIT_MAX = 60;
+const RESOLVE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
+const SANDBOX_LIMIT_MAX = 8;
+const SANDBOX_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const MAX_CONCURRENT_SANDBOXES = 5;
+const ACTIVE_SANDBOX_FRESH_MS = 150_000;
+
+async function enforceRateLimit(
+  ctx: MutationCtx,
+  key: string,
+  maxRequests: number,
+  windowMs: number,
+  errorMessage: string,
+) {
+  const now = Date.now();
+  const existing = await ctx.db
+    .query("rateLimits")
+    .withIndex("by_key", (q) => q.eq("key", key))
+    .first();
+
+  if (!existing) {
+    await ctx.db.insert("rateLimits", { key, count: 1, windowStart: now });
+    return;
+  }
+
+  if (now - existing.windowStart >= windowMs) {
+    await ctx.db.patch("rateLimits", existing._id, {
+      count: 1,
+      windowStart: now,
+    });
+    return;
+  }
+
+  if (existing.count >= maxRequests) {
+    throw new Error(errorMessage);
+  }
+
+  await ctx.db.patch("rateLimits", existing._id, {
+    count: existing.count + 1,
+  });
+}
 
 async function withScreenshotUrl(
   ctx: { storage: { getUrl: (id: Doc<"linkScans">["screenshotStorageId"] & {}) => Promise<string | null> } },
@@ -78,6 +120,7 @@ export const requestResolve = mutation({
       v.literal("extension"),
     ),
     forceRefresh: v.optional(v.boolean()),
+    clientKey: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const { normalizedUrl, originalHost, isHttps, hasPunycode } =
@@ -100,6 +143,15 @@ export const requestResolve = mutation({
     ) {
       return { scanId: existing._id, cached: true };
     }
+
+    const rateKey = `resolve:${args.clientKey ?? "web"}`;
+    await enforceRateLimit(
+      ctx,
+      rateKey,
+      RESOLVE_LIMIT_MAX,
+      RESOLVE_LIMIT_WINDOW_MS,
+      "Rate limit: too many link lookups in a short window. Try again in a few minutes.",
+    );
 
     if (existing) {
       await ctx.db.patch("linkScans", existing._id, {
@@ -185,7 +237,10 @@ export const patchResolution = internalMutation({
 const SANDBOX_MAX_LIFETIME_MS = 120_000;
 
 export const requestSandbox = mutation({
-  args: { scanId: v.id("linkScans") },
+  args: {
+    scanId: v.id("linkScans"),
+    clientKey: v.optional(v.string()),
+  },
   handler: async (ctx, args) => {
     const scan = await ctx.db.get("linkScans", args.scanId);
     if (!scan) {
@@ -200,10 +255,39 @@ export const requestSandbox = mutation({
       return { scanId: scan._id, alreadyLive: false };
     }
 
+    const now = Date.now();
+    const [liveRows, startingRows] = await Promise.all([
+      ctx.db
+        .query("linkScans")
+        .withIndex("by_sandbox_status", (q) => q.eq("sandboxStatus", "live"))
+        .take(10),
+      ctx.db
+        .query("linkScans")
+        .withIndex("by_sandbox_status", (q) => q.eq("sandboxStatus", "starting"))
+        .take(10),
+    ]);
+    const activeCount = [...liveRows, ...startingRows].filter(
+      (row) => now - row.updatedAt < ACTIVE_SANDBOX_FRESH_MS,
+    ).length;
+    if (activeCount >= MAX_CONCURRENT_SANDBOXES) {
+      throw new Error(
+        "Rate limit: remote sandboxes are busy right now. Please try again in a minute.",
+      );
+    }
+
+    const rateKey = `sandbox:${args.clientKey ?? "web"}`;
+    await enforceRateLimit(
+      ctx,
+      rateKey,
+      SANDBOX_LIMIT_MAX,
+      SANDBOX_LIMIT_WINDOW_MS,
+      "Rate limit: you have reached the remote sandbox limit (8 per 15 min). Try again shortly.",
+    );
+
     await ctx.db.patch("linkScans", args.scanId, {
       sandboxStatus: "starting",
       sandboxError: undefined,
-      updatedAt: Date.now(),
+      updatedAt: now,
     });
 
     await ctx.scheduler.runAfter(0, internal.detonateActions.startSandbox, {
