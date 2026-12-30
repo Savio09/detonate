@@ -13,15 +13,19 @@
   const CLOSE_GRACE_MS = 200;
   const VIEWPORT_PADDING = 12;
 
+  const DEFAULT_CONVEX_SITE_URL = "https://fiery-leopard-329.convex.site";
+
   let settings = {
-    convexSiteUrl: "",
+    convexSiteUrl: DEFAULT_CONVEX_SITE_URL,
     enabled: true,
     modifierOnly: false,
   };
 
   chrome.storage.sync.get(settings, (stored) => {
     settings = {
-      convexSiteUrl: (stored.convexSiteUrl || "").trim().replace(/\/+$/, ""),
+      convexSiteUrl:
+        (stored.convexSiteUrl || "").trim().replace(/\/+$/, "") ||
+        DEFAULT_CONVEX_SITE_URL,
       enabled: stored.enabled !== false,
       modifierOnly: Boolean(stored.modifierOnly),
     };
@@ -30,9 +34,9 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "sync") return;
     if (changes.convexSiteUrl) {
-      settings.convexSiteUrl = (changes.convexSiteUrl.newValue || "")
-        .trim()
-        .replace(/\/+$/, "");
+      settings.convexSiteUrl =
+        (changes.convexSiteUrl.newValue || "").trim().replace(/\/+$/, "") ||
+        DEFAULT_CONVEX_SITE_URL;
     }
     if (changes.enabled) settings.enabled = changes.enabled.newValue !== false;
     if (changes.modifierOnly) {

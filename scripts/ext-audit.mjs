@@ -46,6 +46,33 @@ try {
   const extId = new URL(worker.url()).host;
   record("extension-worker-loaded", Boolean(extId), `extensionId=${extId}`);
 
+  // 0. Zero-config install check: hover a link BEFORE ever opening popup settings
+  const zeroConfigPage = await context.newPage();
+  await zeroConfigPage.setViewportSize({ width: 1280, height: 800 });
+  await zeroConfigPage.goto("https://example.com", { waitUntil: "networkidle" });
+  await zeroConfigPage.waitForTimeout(300);
+  await zeroConfigPage.locator("a[href]").first().hover();
+  await zeroConfigPage.waitForTimeout(1800);
+  const zeroConfigCard = await zeroConfigPage.evaluate(() => {
+    const card = document
+      .querySelector("#detonate-shadow-root")
+      ?.shadowRoot?.querySelector(".card");
+    return card
+      ? {
+          visible: getComputedStyle(card).display !== "none",
+          text: card.textContent?.replace(/\s+/g, " ").trim().slice(0, 180),
+        }
+      : { visible: false, text: "" };
+  });
+  record(
+    "default-prod-url-zero-config",
+    zeroConfigCard.visible &&
+      !/Setup needed/i.test(zeroConfigCard.text) &&
+      /iana\.org/i.test(zeroConfigCard.text),
+    JSON.stringify(zeroConfigCard),
+  );
+  await zeroConfigPage.close();
+
   // Configure popup with :3210 to verify auto-normalization to :3211
   const popupPage = await context.newPage();
   await popupPage.goto(`chrome-extension://${extId}/popup.html`, {

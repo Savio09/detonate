@@ -1,5 +1,7 @@
+const DEFAULT_CONVEX_SITE_URL = "https://fiery-leopard-329.convex.site";
+
 const DEFAULT_SETTINGS = {
-  convexSiteUrl: "",
+  convexSiteUrl: DEFAULT_CONVEX_SITE_URL,
   enabled: true,
   modifierOnly: false,
 };
@@ -16,7 +18,7 @@ function normalizeSiteUrl(raw) {
 async function getSettings() {
   const stored = await chrome.storage.sync.get(DEFAULT_SETTINGS);
   return {
-    convexSiteUrl: normalizeSiteUrl(stored.convexSiteUrl),
+    convexSiteUrl: normalizeSiteUrl(stored.convexSiteUrl) || DEFAULT_CONVEX_SITE_URL,
     enabled: stored.enabled !== false,
     modifierOnly: Boolean(stored.modifierOnly),
   };

@@ -13,17 +13,19 @@ function normalizeSiteUrl(raw) {
   return trimmed.replace(/\.convex\.cloud$/i, ".convex.site");
 }
 
+const DEFAULT_CONVEX_SITE_URL = "https://fiery-leopard-329.convex.site";
+
 chrome.storage.sync.get(
-  { convexSiteUrl: "", enabled: true, modifierOnly: false },
+  { convexSiteUrl: DEFAULT_CONVEX_SITE_URL, enabled: true, modifierOnly: false },
   (stored) => {
-    siteUrlInput.value = stored.convexSiteUrl || "";
+    siteUrlInput.value = stored.convexSiteUrl || DEFAULT_CONVEX_SITE_URL;
     enabledCheckbox.checked = stored.enabled !== false;
     modifierCheckbox.checked = Boolean(stored.modifierOnly);
   },
 );
 
 saveBtn.addEventListener("click", () => {
-  const cleaned = normalizeSiteUrl(siteUrlInput.value);
+  const cleaned = normalizeSiteUrl(siteUrlInput.value) || DEFAULT_CONVEX_SITE_URL;
   siteUrlInput.value = cleaned;
   chrome.storage.sync.set(
     {
@@ -32,9 +34,10 @@ saveBtn.addEventListener("click", () => {
       modifierOnly: modifierCheckbox.checked,
     },
     () => {
-      statusEl.textContent = cleaned
-        ? `Saved (${cleaned}). Refresh open tabs to test.`
-        : "Saved. Add your Convex Site URL to enable lookups.";
+      statusEl.textContent =
+        cleaned === DEFAULT_CONVEX_SITE_URL
+          ? "Using default Detonate server. Refresh open tabs to test."
+          : `Saved (${cleaned}). Refresh open tabs to test.`;
       setTimeout(() => {
         statusEl.textContent = "";
       }, 3000);
