@@ -30,3 +30,6 @@ prizes/
 *.sln
 *.sw?
 .vercel
+
+# Chrome Web Store release packages & generated store assets
+dist-extension/

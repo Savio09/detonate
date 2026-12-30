@@ -13,7 +13,8 @@
     "lint": "npm run typecheck && eslint .  --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview",
     "verify:ui": "node scripts/ui-audit.mjs",
-    "verify:ext": "node scripts/ext-audit.mjs"
+    "verify:ext": "node scripts/ext-audit.mjs",
+    "build:extension": "node scripts/build-cws-release.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.0.5",
