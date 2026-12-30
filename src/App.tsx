@@ -26,6 +26,9 @@ import { DetonateLogo } from "./components/DetonateLogo";
 
 const HOVER_DWELL_MS = 220;
 const CLOSE_GRACE_MS = 180;
+const CHROME_STORE_URL = (
+  (import.meta.env.VITE_CHROME_STORE_URL as string | undefined) ?? ""
+).trim();
 
 type WorkspaceTab = "inbox" | "feed" | "custom" | "history" | "extension";
 
@@ -248,33 +251,60 @@ export default function App() {
             </span>
           </div>
 
-          <div
-            role="group"
-            aria-label="Hover trigger mode"
-            className="flex shrink-0 items-center rounded-md border border-zinc-200 bg-zinc-100/80 p-0.5 text-xs"
-          >
-            <button
-              type="button"
-              onClick={() => setModifierOnly(false)}
-              className={`whitespace-nowrap rounded px-2.5 py-1 font-medium transition-colors ${
-                !modifierOnly
-                  ? "bg-white text-zinc-950 shadow-sm"
-                  : "text-zinc-600 hover:text-zinc-950"
-              }`}
+          <div className="flex shrink-0 items-center gap-2">
+            {CHROME_STORE_URL ? (
+              <a
+                href={CHROME_STORE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="header-extension-cta"
+                title="Install Detonate from the Chrome Web Store"
+                className="inline-flex items-center gap-1.5 rounded-md bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 transition-colors whitespace-nowrap"
+              >
+                <Puzzle className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden sm:inline">Chrome Extension</span>
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setActiveTab("extension")}
+                data-testid="header-extension-cta"
+                title="Install the Detonate Chrome Extension"
+                className="inline-flex items-center gap-1.5 rounded-md bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 transition-colors whitespace-nowrap"
+              >
+                <Puzzle className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden sm:inline">Get Extension</span>
+              </button>
+            )}
+
+            <div
+              role="group"
+              aria-label="Hover trigger mode"
+              className="flex shrink-0 items-center rounded-md border border-zinc-200 bg-zinc-100/80 p-0.5 text-xs"
             >
-              Hover
-            </button>
-            <button
-              type="button"
-              onClick={() => setModifierOnly(true)}
-              className={`whitespace-nowrap rounded px-2.5 py-1 font-medium transition-colors ${
-                modifierOnly
-                  ? "bg-white text-zinc-950 shadow-sm"
-                  : "text-zinc-600 hover:text-zinc-950"
-              }`}
-            >
-              ⌥ Hover
-            </button>
+              <button
+                type="button"
+                onClick={() => setModifierOnly(false)}
+                className={`whitespace-nowrap rounded px-2.5 py-1 font-medium transition-colors ${
+                  !modifierOnly
+                    ? "bg-white text-zinc-950 shadow-sm"
+                    : "text-zinc-600 hover:text-zinc-950"
+                }`}
+              >
+                Hover
+              </button>
+              <button
+                type="button"
+                onClick={() => setModifierOnly(true)}
+                className={`whitespace-nowrap rounded px-2.5 py-1 font-medium transition-colors ${
+                  modifierOnly
+                    ? "bg-white text-zinc-950 shadow-sm"
+                    : "text-zinc-600 hover:text-zinc-950"
+                }`}
+              >
+                ⌥ Hover
+              </button>
+            </div>
           </div>
         </div>
       </header>
@@ -593,6 +623,41 @@ export default function App() {
           />
         </div>
       </main>
+
+      <footer className="mx-auto max-w-6xl px-4 pb-8 pt-2 sm:px-6 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
+        <span>Detonate · Hover link destination X-Ray &amp; Anchor Browser cloud sandbox</span>
+        <div className="flex items-center gap-4">
+          {CHROME_STORE_URL ? (
+            <a
+              href={CHROME_STORE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-zinc-950 transition-colors"
+            >
+              Chrome Web Store
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setActiveTab("extension")}
+              className="hover:text-zinc-950 transition-colors"
+            >
+              Chrome Extension
+            </button>
+          )}
+          <a href="/privacy.html" className="hover:text-zinc-950 transition-colors">
+            Privacy Policy
+          </a>
+          <a
+            href="https://github.com/Savio09/detonate"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-zinc-950 transition-colors"
+          >
+            GitHub
+          </a>
+        </div>
+      </footer>
 
       <HoverDetonateOverlay
         target={activeTarget}

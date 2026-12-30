@@ -117,6 +117,23 @@ try {
   }
   record("logo-link-noop", logoCheckOk, logoCheckDetail);
 
+  // 1c. Header Get Extension CTA + /privacy.html route check
+  const hasHeaderExtCta =
+    (await page.locator('[data-testid="header-extension-cta"]').count()) === 1;
+  record(
+    "header-extension-cta",
+    hasHeaderExtCta,
+    `header-extension-cta present=${hasHeaderExtCta}`,
+  );
+
+  const privacyRes = await page.request.get(`${URL}privacy.html`);
+  const privacyText = await privacyRes.text();
+  record(
+    "privacy-page-loads",
+    privacyRes.status() === 200 && /Privacy Policy/i.test(privacyText),
+    `status=${privacyRes.status()}`,
+  );
+
   // 2. Check for leaked dev/plan jargon
   const leakedPatterns = [/Slice\s+\d+/i, /Stage\s+1/i, /Lorem ipsum/i, /\bTODO\b/];
   const leakedHits = leakedPatterns
@@ -381,7 +398,7 @@ try {
   }
 
   // 9. Extension tab renders cleanly
-  const extBtn = page.getByRole("button", { name: /Extension/i });
+  const extBtn = page.getByRole("button", { name: "Extension", exact: true });
   if (await extBtn.count()) {
     await extBtn.click();
     await page.waitForTimeout(250);

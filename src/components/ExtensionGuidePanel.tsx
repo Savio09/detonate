@@ -1,5 +1,12 @@
 import { useState } from "react";
-import { Check, Copy, Puzzle } from "lucide-react";
+import { Check, Copy, ExternalLink, Puzzle, ShieldCheck } from "lucide-react";
+
+const CHROME_STORE_URL = (
+  (import.meta.env.VITE_CHROME_STORE_URL as string | undefined) ?? ""
+).trim();
+
+const GITHUB_EXTENSION_URL =
+  "https://github.com/Savio09/detonate/tree/master/extension";
 
 function deriveConvexSiteUrl(): string {
   const cloudUrl = (import.meta.env.VITE_CONVEX_URL as string | undefined) ?? "";
@@ -36,22 +43,54 @@ export function ExtensionGuidePanel() {
             Use Detonate on any website (including Gmail)
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-zinc-600">
-            Because browser security isolates web tabs from other sites, the
-            companion Manifest V3 extension in{" "}
-            <code className="rounded bg-zinc-100 px-1 py-0.5 font-mono text-[11px]">
-              extension/
-            </code>{" "}
-            injects an isolated Shadow DOM hover popover on any webpage and
-            proxies API calls through a background service worker.
+            The companion Manifest V3 extension injects an isolated Shadow DOM
+            hover popover on any webpage, proxies API calls through a background
+            service worker, and works out of the box with Detonate&apos;s cloud
+            backend.
           </p>
         </div>
       </div>
 
-      {/* Convex Site URL box */}
-      <div className="rounded-md border border-zinc-200 bg-zinc-50/70 p-3.5">
+      {/* Primary Chrome Web Store Install CTA */}
+      <div className="rounded-md border border-zinc-200 bg-zinc-50/70 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-950">
+            <ShieldCheck className="h-4 w-4 text-emerald-600" />
+            Chrome Extension (Manifest V3)
+          </span>
+          {!CHROME_STORE_URL && (
+            <span className="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800">
+              Chrome Web Store submission in review
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <a
+            href={CHROME_STORE_URL || GITHUB_EXTENSION_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-md bg-zinc-950 px-3.5 py-2 text-xs font-medium text-white hover:bg-zinc-800 transition-colors"
+          >
+            <Puzzle className="h-3.5 w-3.5" />
+            {CHROME_STORE_URL
+              ? "Add to Chrome — Chrome Web Store"
+              : "Get Extension on GitHub (Unpacked)"}
+            <ExternalLink className="h-3 w-3" />
+          </a>
+          <a
+            href="/privacy.html"
+            className="text-xs font-medium text-zinc-600 hover:text-zinc-950 underline underline-offset-2"
+          >
+            Privacy Policy
+          </a>
+        </div>
+      </div>
+
+      {/* Optional Self-Hosted Convex Site URL box */}
+      <div className="rounded-md border border-zinc-200 bg-white p-3.5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-            Convex HTTP Site URL
+            Default Convex HTTP Site URL (Optional Override)
           </span>
           {siteUrl && (
             <button
@@ -74,7 +113,7 @@ export function ExtensionGuidePanel() {
           )}
         </div>
         <p className="mt-1.5 break-all font-mono text-xs text-zinc-900">
-          {siteUrl || "Set VITE_CONVEX_URL via `npx convex dev` to generate your .convex.site URL."}
+          {siteUrl || "https://fiery-leopard-329.convex.site"}
         </p>
       </div>
 
@@ -101,7 +140,7 @@ export function ExtensionGuidePanel() {
             <code className="rounded bg-zinc-100 px-1 py-0.5 font-mono text-[11px]">
               extension/
             </code>{" "}
-            directory from this repository.
+            directory from the repository.
           </span>
         </li>
         <li className="flex items-start gap-2.5">
@@ -109,9 +148,9 @@ export function ExtensionGuidePanel() {
             3
           </span>
           <span>
-            Click the Detonate toolbar icon, paste your Convex Site URL above,
-            and save. Hover any link on Gmail, X, Reddit, or GitHub to inspect
-            or launch a remote Anchor Browser sandbox.
+            Hover any link on Gmail, X, Reddit, or GitHub to inspect its true
+            destination or launch a remote Anchor Browser sandbox (no manual
+            server setup needed).
           </span>
         </li>
       </ol>
