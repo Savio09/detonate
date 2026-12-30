@@ -11,6 +11,16 @@ Includes both a live interactive **Web Workspace** (`Inbox`, `Web Feed`, `Add Li
 
 ---
 
+## Live Demo
+
+Try it live at **[detonate-sepia.vercel.app](https://detonate-sepia.vercel.app)** · [Privacy Policy](https://detonate-sepia.vercel.app/privacy.html)
+
+![Detonate hover link X-Ray and remote cloud sandbox demo](./docs/detonate-demo.gif)
+
+[Watch full-resolution MP4 demo (1280×800)](./docs/detonate-demo.mp4)
+
+---
+
 ## Stack & Architecture
 
 - **Frontend:** React 18, Vite, TypeScript, Tailwind CSS
@@ -49,7 +59,13 @@ npm run dev
 
 1. Open `chrome://extensions` and enable **Developer mode**.
 2. Click **Load unpacked** and select the `extension/` directory.
-3. Open the Detonate popup, paste your Convex HTTP Site URL (`http://127.0.0.1:3211` locally or `https://<deployment>.convex.site` in production), and click **Save settings**.
+3. Hover any link on Gmail, X, Reddit, or GitHub—the extension defaults to Detonate's production backend (`https://fiery-leopard-329.convex.site`) out of the box, or open the Detonate popup to point it at your own local/self-hosted Convex HTTP Site URL.
+
+To package a clean Chrome Web Store release zip and generate `1280×800` / `440×280` store assets:
+
+```bash
+npm run build:extension
+```
 
 ---
 
